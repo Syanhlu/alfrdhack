@@ -2,7 +2,13 @@
 
 Cold Relay helps a strawberry wholesaler decide which incoming delivery needs a call to dispatch. The Raspberry Pi runs 50 virtual refrigerated trucks. The buyer sees delivery advice for their two booked journeys. The seller operates the Pi and can inspect the underlying sensor readings.
 
-## Freight agreement
+## Try the overheating demo
+
+Open the [buyer desk](https://alfrdhack.vercel.app/#overheating-demo) and start the overheating demo. Truck 72 starts at 4.8°C. The buyer reserves 1.00 demo USDC under a 6.0°C limit. The first reading above the limit is 6.1°C. At that point the automatic hold shows 1.00 withheld and 0.00 paid to the seller. At the end of the replay, the Pi runs the compiled Solana escrow program against signed evidence and displays its fingerprint. Demo funds stay on the Pi’s local Solana ledger.
+
+Replay from the same screen, or open the seller link to follow that exact run. Each presentation has its own run ID. The chart shows the virtual truck’s scripted temperatures.
+
+## Seller-created freight agreements
 
 Create a freight agreement in the **seller console**. Choose the warming truck (TRK-072) or the in-range truck (TRK-081). The **buyer desk** shows the same offer and can reserve 1.00 demo USDC against the published 0–6°C rule. Both pages follow the same agreement. The Pi advances the seven-minute journey in accelerated time, including after both pages close.
 

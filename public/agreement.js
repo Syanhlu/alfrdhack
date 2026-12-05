@@ -2,7 +2,7 @@ import {mountDockSettlement} from './dock.js';
 
 const root = document.getElementById('freight-agreement');
 const seller = root.dataset.role === 'seller';
-const roleUrl = seller ? '/#freight-agreement' : '/seller#freight-agreement';
+const roleUrl = seller ? '/#shared-freight' : '/seller#freight-agreement';
 const states = {
   proposed:'Awaiting buyer approval', monitoring:'Checking the shipment', held:'Held for dispute', released:'Released to seller',
 };

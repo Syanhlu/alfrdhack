@@ -1,0 +1,61 @@
+#overheating-demo {
+  --heat-ink:#245642;--heat-line:#287653;--heat-fill:#eff6e8;
+  overflow:hidden;margin:0 0 14px;border:1px solid #afc1b2;border-radius:9px;background:white;color:#1e3328;
+  scroll-margin-top:12px;
+}
+#overheating-demo[hidden],#overheating-demo [hidden]{display:none!important;}
+#overheating-demo[data-state=held]{--heat-ink:#85311f;--heat-line:#b6482e;--heat-fill:#fff0e8;border-color:#ca9d89;}
+#overheating-demo h2,#overheating-demo h3,#overheating-demo p,#overheating-demo figure,#overheating-demo dl,#overheating-demo dd{margin:0;}
+.heat-head{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 22px;background:#21392c;color:#f4f8ef;}
+.heat-truck{color:#c5de95;font:650 11px/1.25 ui-monospace,monospace;letter-spacing:.035em;}
+.heat-head h2{font-size:clamp(22px,2.5vw,32px);line-height:1.12;letter-spacing:-.05em;}
+.heat-head p{color:#dbe8d9;font-size:14px;line-height:1.45;max-width:69ch;padding-top:4px;}
+#overheating-demo #heat-start{color:#1d3828;background:#d6f579;white-space:nowrap;border-color:#d6f579;min-height:40px;padding-inline:15px;font-weight:700;}
+#overheating-demo #heat-start:disabled{color:#e1ecdc;background:#344d3c;border-color:#719079;cursor:default;}
+.heat-body{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(210px,1fr);}
+.heat-sensor{min-width:0;padding:15px 22px 10px;}
+.heat-sensor-head,.heat-axis,.heat-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.heat-sensor-head span,.heat-payment dt{font-size:13px;color:#46594c;}
+#heat-temp{font:650 clamp(21px,2.5vw,31px)/1.1 ui-monospace,monospace;color:var(--heat-ink);font-variant-numeric:tabular-nums;}
+.heat-plot{position:relative;margin-top:8px;border:1px solid #dce4d9;border-radius:4px;overflow:hidden;background:#fafbf6;}
+#heat-chart{display:block;width:100%;height:112px;}
+#heat-chart path,#heat-chart line,#heat-chart polyline{vector-effect:non-scaling-stroke;fill:none;}
+.heat-grid{stroke:#e0e7db;stroke-width:1;}
+#heat-limit{stroke:#926523;stroke-width:1.4;stroke-dasharray:6 4;}
+#heat-line,#heat-hot-line{stroke:#2a7d55;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;}
+#heat-hot-line{stroke:#b44227;}
+#heat-cross{stroke:#ae492d;stroke-dasharray:2 4;stroke-width:1.5;}
+.heat-limit-label{position:absolute;top:65%;right:3px;transform:translateY(-112%);background:#fafbf6e6;padding:1px 4px;color:#755117;font:600 11px/1.2 ui-monospace,monospace;}
+#heat-empty{position:absolute;top:16%;left:12px;color:#637369;font-size:12px;}
+.heat-axis,.heat-foot{font:11px/1.5 ui-monospace,monospace;color:#526556;}
+.heat-axis{margin-top:4px;}
+.heat-payment{position:relative;display:flex;flex-flow:column;align-items:start;padding:14px 20px;min-width:0;background:var(--heat-fill);border-left:1px solid #d7dfd3;}
+#heat-status{color:var(--heat-ink);font:650 11px/1.2 ui-monospace,monospace;}
+.heat-payment h3{font-size:17px;line-height:1.2;padding-top:4px;}
+#heat-amount{display:block;color:var(--heat-ink);font:700 30px/1.2 ui-monospace,monospace;letter-spacing:-.07em;}
+#heat-amount small{font-size:13px;letter-spacing:0;}
+.heat-payment dl{display:flex;gap:20px;padding:7px 0;flex-wrap:wrap;}
+.heat-payment dd{font:700 17px/1.25 ui-monospace,monospace;color:var(--heat-ink);}
+#heat-decision{font-size:12px;line-height:1.4;color:#405046;}
+.heat-foot{flex-wrap:wrap;padding:8px 22px;border-top:1px solid #d9e2d7;}
+#heat-share,#heat-proof summary,#shared-freight>summary{color:#284b36;cursor:pointer;}
+#heat-proof,#heat-notice{border-top:1px solid #d9e2d7;padding:8px 22px;font-size:13px;}
+#heat-proof code{display:block;margin-top:6px;overflow-wrap:anywhere;font-size:12px;}
+#heat-notice{color:#785311;}
+#shared-freight{margin:0 0 18px;border:1px solid #cad6c7;background:#fcfdf9;border-radius:6px;}
+#shared-freight>summary{padding:10px 14px;font-weight:600;font-size:14px;}
+#shared-freight #freight-agreement{margin:0;border-width:1px 0 0;border-radius:0;}
+@media(max-width:660px){
+ .heat-head{padding:12px 14px;align-items:start;flex-wrap:wrap;gap:10px;}
+ .heat-body{grid-template-columns:1fr;}
+ .heat-sensor{padding:10px 14px 8px;}
+ #heat-chart{height:83px;}
+ .heat-payment{display:grid;grid-template-columns:minmax(118px,1fr) minmax(125px,1.08fr);column-gap:12px;align-items:start;padding:10px 14px;border-left:0;border-top:1px solid #d7dfd3;}
+ .heat-payment h3,.heat-payment>strong,.heat-payment>p:first-child{grid-column:1;}
+ .heat-payment dl{grid-column:2;grid-row:1/4;display:grid;justify-self:end;text-align:right;gap:3px;padding:0;}
+ .heat-payment dl div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;}
+ .heat-payment dt{font-size:10px;} .heat-payment dd{font-size:14px;}
+ #heat-decision{grid-column:1/-1;margin-top:4px;}
+ #heat-amount{font-size:24px;}
+ .heat-foot,#heat-proof,#heat-notice{padding-inline:14px;}
+}

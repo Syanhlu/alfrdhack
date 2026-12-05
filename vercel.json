@@ -3,8 +3,8 @@
   "framework": null,
   "outputDirectory": "public",
   "redirects": [
-    {"source":"/dock.html","destination":"/#freight-agreement","permanent":false},
-    {"source":"/dock","destination":"/#freight-agreement","permanent":false}
+    {"source":"/dock.html","destination":"/#overheating-demo","permanent":false},
+    {"source":"/dock","destination":"/#overheating-demo","permanent":false}
   ],
   "rewrites": [{"source":"/seller","destination":"/seller.html"}]
 }

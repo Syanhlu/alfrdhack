@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { maxRequestAgeMs, sensorIdFor, sensorMessageFor, validRequest, validWalletAddress, verifyCarrierResponse } from './protocol.mjs';
 import { arrivedAt, dockEvidence, dockTrips } from './dock.mjs';
-import { openAgreements } from './agreement.mjs';
+import { openAgreements, openPresenterDemos, validDemoId } from './agreement.mjs';
 import { openFleetHistory } from './history.mjs';
 import { openAgentLog } from './log.mjs';
 import { readSensor } from './sensor.mjs';
@@ -80,15 +80,15 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
       const envelope = await acquire({request},time(),performance.now(),()=>{});
       return verifyCarrierResponse(envelope,request,publicKey,clock()).readings;
     }});
-  const agreements=openAgreements({directory:stateDir,clock,sensor,
+  const agreementOptions={directory:stateDir,clock,sensor,
     getEvidence:tripId=>dockEvidence(tripId,settlementWallet,privateKey,stateDir,clock()),
     async runVm({id,tripId},evidence) {
       const {runAgreementVm}=await import('./agreement-vm.mjs');
       return runAgreementVm({id,tripId,arrivalMs:arrivedAt,carrierAddress:settlementWallet,piPublicKey:publicKey,evidence});
-    }});
-
-  const signedAgreement=()=>{
-    const payload=agreements.snapshot();
+    }};
+  const agreements=openAgreements(agreementOptions);
+  const demos=openPresenterDemos(agreementOptions);
+  const signedAgreement=(payload=agreements.snapshot())=>{
     return {payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
   };
   const server=createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
@@ -100,7 +100,9 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     }
     if (req.url === '/health' && req.method === 'GET') return reply(res, 200, { service: 'strawberry-pi', status: 'ok' });
     const stream = req.url === '/v1/fleet/read-stream';
-    const agreementRoute=req.url==='/v1/fleet/agreement';
+    const demoPrefix='/v1/fleet/agreement/demo/';
+    const demoId=req.url.startsWith(demoPrefix) && req.url.slice(demoPrefix.length);
+    const agreementRoute=req.url==='/v1/fleet/agreement' || validDemoId(demoId);
     const memoRoute = req.url === '/v1/fleet/memos';
     const dockTrip = dockTrips.find(id => req.url === '/v1/fleet/dock/' + id);
     if (dockTrip) {
@@ -113,7 +115,10 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     if (req.method !== 'POST' && !((memoRoute || agreementRoute) && req.method === 'GET')) { res.setHeader('Allow', (memoRoute || agreementRoute)?'GET, POST':'POST'); return reply(res, 405, { message: 'Unsupported method.' }); }
     if (!timingSafeEqual(bearer, digest(req.headers.authorization || ''))) return reply(res, 401, { message: 'Unauthorised.' });
     if (agreementRoute && req.method==='GET') {
-      try {return reply(res,200,signedAgreement());} catch {return reply(res,503,{message:'Agreement unavailable.'});}
+      try {
+        const state=demoId?await demos.read(demoId):agreements.snapshot();
+        return state?reply(res,200,signedAgreement(state)):reply(res,404,{message:'Replay not found.'});
+      } catch {return reply(res,503,{message:'Agreement unavailable.'});}
     }
     if (memoRoute && !memos) return reply(res,503,{message:'The devnet message wallets are unavailable.'});
     if (memoRoute && req.method === 'GET') return reply(res,200,memos.snapshot());
@@ -134,6 +139,11 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
 
     if (agreementRoute) {
       try {
+        if(demoId) {
+          if(request?.action!=='start' || Object.keys(request).length!==1) return reply(res,400,{message:'Use the preset replay.'});
+          const status=await demos.start(demoId);
+          return reply(res,status,status===200?signedAgreement(await demos.read(demoId)):{message:'Replay unavailable.'});
+        }
         const status=await agreements.apply(request);
         return reply(res,status,status===200?signedAgreement():{message:'Invalid or stale agreement.'});
       } catch {return reply(res,503,{message:'Agreement unavailable.'});}
@@ -188,7 +198,7 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     }
     res.end();
   });
-  server.once('close',agreements.close);
+  server.once('close',()=>{agreements.close();demos.close();});
   return server;
 }
 
