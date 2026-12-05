@@ -1,89 +1,76 @@
 # Cold Relay
 
-Cold Relay helps a strawberry wholesaler decide which incoming delivery needs a call to dispatch. The Raspberry Pi runs 50 virtual refrigerated trucks. The buyer sees delivery advice for their two booked journeys. The seller operates the Pi and can inspect the underlying sensor readings.
+Cold Relay lets a refrigerated haulier get paid on delivery while giving the produce buyer time to inspect a load that ran warm. A carrier can finish the job weeks before its invoice is due. For example, UK operator Prigmore Haulage gives customers 30 days after the end of the invoice month under its standard terms. [Prigmore Haulage payment terms](https://www.prigmorehaulage.co.uk/terms-and-conditions)
 
-## Try the overheating demo
+With Cold Relay, the buyer and carrier can agree to pay on arrival. The buyer deposits the freight amount in escrow before departure, so the carrier can see the money is there. At delivery, a signed record showing the trailer stayed within the agreed temperature range releases payment. A breach keeps the money in escrow until both sides agree what to do with it.
 
-Open the [buyer desk](https://alfrdhack.vercel.app/#overheating-demo) and start the overheating demo. Truck 72 starts at 4.8°C. The buyer reserves 1.00 demo USDC under a 6.0°C limit. The first reading above the limit is 6.1°C. At that point the automatic hold shows 1.00 withheld and 0.00 paid to the seller. At the end of the replay, the Pi runs the compiled Solana escrow program against signed evidence and displays its fingerprint. Demo funds stay on the Pi’s local Solana ledger.
+The same readings help the buyer act before delivery. Picture two trucks heading to New Covent Garden Market. Both trailers read 7.8°C. Truck 71 opened its door at the last stop and is cooling down. Truck 72 has been warming with its door shut. The buyer can call truck 72's dispatcher while the driver can still check the refrigeration.
 
-Replay from the same screen, or open the seller link to follow that exact run. Each presentation has its own run ID. The chart shows the virtual truck’s scripted temperatures.
+Built for Superteam UK's **Solana: Money That Moves** track at the ALFRD Hackathon.
 
-## Seller-created freight agreements
+[Open the buyer desk](https://alfrdhack.vercel.app/) · [Open the seller console](https://alfrdhack.vercel.app/seller) · [Inspect the finalized USDC payment](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet)
 
-Create a freight agreement in the **seller console**. Choose the warming truck (TRK-072) or the in-range truck (TRK-081). The **buyer desk** shows the same offer and can reserve 1.00 demo USDC against the published 0–6°C rule. Both pages follow the same agreement. The Pi advances the seven-minute journey in accelerated time, including after both pages close.
+## Try it in two minutes
 
-The money starts in escrow. A temperature excursion flags a dispute immediately. At delivery, the Pi submits the signed 71-reading summary to the Solana program running locally in LiteSVM. The program leaves the full deposit in escrow after an excursion and pays the seller when all readings stayed in range. The replay uses local tokens. An explicitly funded devnet booking uses a separately configured program and wallet. [Program and setup](programs/dock/README.md)
+1. **Watch a freight payment go on hold.** On the buyer desk, select **Start truck 72**. The buyer reserves **1.00 virtual USDC** on the Raspberry Pi's local Solana ledger. The trailer starts at 4.8°C. At 6.1°C, the desk flags the first breach of the 6°C limit. At delivery, the contract reads the published report and confirms **1.00 withheld, 0.00 paid**. Select **View this run as seller** to see the same balance and fingerprint. **View escrow contract**, beside the amount, opens the payout rule. [Open the overheating truck](https://alfrdhack.vercel.app/#overheating) · [Read the escrow rule](https://github.com/Syanhlu/alfrdhack/blob/c554597afec9e1e50f04a2384cf8254a9091493a/programs/dock/src/lib.rs#L191-L205)
+2. **Check the public payment for a dispatch report.** On the buyer desk, select **Review pass**, then **View payment on Solana Explorer**. Truck 71's report comes with freight. The shared buyer wallet already paid the carrier **0.01 devnet USDC** for truck 72, so reopening the report costs nothing. Close the receipt and select **Run report** to compare the two incoming loads. The recommendation follows the current point in the trucks' ten-minute cycle.
+3. **Follow a fresh transaction on public devnet.** In the seller console, open **Wallet messages** and select **Send fleet request on devnet** when available. The agent sends the truck IDs and one lamport. The Pi polls the sensors, then its wallet sends one lamport back with a fingerprint of the readings and the original request signature. Open either receipt to inspect the memo and fee. [Completed request for 50 trucks](https://explorer.solana.com/tx/4fGLQBv64iPvpoXcT9D51EudGHKufGKsMSvZc1t5c9o2TvZg5wnhJVTAFZeuc9sTnzi2TAK6Tz2eYFT2uHRMUcMM?cluster=devnet) · [Matching carrier reply](https://explorer.solana.com/tx/5GNYL4NKwxJW9Q6Pz3Tg2UaHyKwdFiUynDEMxMs5MdyjvwLvStB1LjKkRop8gtu2aovehnLUdtArP41fPFinvdbJ?cluster=devnet)
 
-## How the smart contract uses the report
+## How the freight invoice settles
 
-The escrow follows three transactions: **fund the booking → publish the signed report → settle from the stored report**. Publication verifies the configured Pi’s signature, the journey, arrival time, 71-reading coverage and agreed 0–6°C bounds. The program stores the summary and signature in a booking-specific account and rejects overwrites. Settlement reads that account: zero excursions pays the carrier 1.00 USDC; any excursion leaves the full amount in escrow for review. Buyer and carrier must both sign to divide held funds; there is no unilateral refund or automatic dispute timeout.
+The escrow program handles a fresh booking in three transactions.
 
-The Pi still measures temperatures and counts excursions. A signed report on a ledger proves its source and preserves its contents; it does not independently prove sensor accuracy. Once published, settlement no longer needs the Pi online. The website replay runs this flow in its local LiteSVM ledger. The separately configured devnet flow publishes to public Solana and exposes the report’s Explorer link. [Contract source](programs/dock/src/lib.rs) · [Account layout, setup and migration](programs/dock/README.md)
+1. **Fund the booking.** The buyer deposits 1.00 USDC in a token account controlled by the program. The booking names the carrier, the truck, the arrival time and the Pi authorised to sign the report.
+2. **Publish the arrival report.** At delivery, the Pi signs a summary of 71 readings taken six seconds apart. Solana checks the signature. The program stores the summary and signature in an account for that booking and rejects attempts to overwrite it. The individual readings and the salt used to fingerprint them stay off-chain.
+3. **Settle from the stored report.** A separate transaction reads the published account. If all readings fall within 0–6°C, the carrier receives the full payment. One reading outside that range keeps the whole amount in escrow. Missing or invalid evidence also leaves the deposit reserved. A retry uses the stored report without asking the sensor service for it again. Dividing a disputed balance requires signatures from both the buyer and carrier.
 
-## Try the two workspaces
+The hosted overheating run executes the compiled Rust program with virtual funds in LiteSVM on the Pi. The journey pass and fleet messages below use public Solana devnet and have Explorer receipts. [Escrow implementation and deployment](programs/dock/README.md)
 
-- **Buyer desk.** Open **Strawberry arrivals** and run “Compare trucks 71 and 72. Which one should I call first?” Each journey shows its route, status and suggested action. TRK-071 includes the dispatch report with freight. **Review pass** offers a one-time 0.01 devnet USDC payment for TRK-072’s report or the receipt for an existing pass. The live activity panel times each carrier report request, signature check, pass lookup and dispatch summary. Wallet messages show the latest two-way devnet exchange and its transaction receipts. The buyer’s browser receives delivery summaries and public transaction details. All visitors to this demo share one buyer, its two booked journeys and its devnet wallet. [Open buyer desk](https://alfrdhack.vercel.app/)
-- **Seller console.** The public seller console opens the carrier’s moving UK fleet map, sensor collection log, temperature and door history, and wallet receipts. The Raspberry Pi samples every six seconds even when the site is closed. **Inspect request trace** shows individual sensor calls and their timing. The seller’s report assistant can compare the underlying measurements from the last ten minutes. It marks samples reconstructed from the sensor model after a restart. [Open seller console](https://alfrdhack.vercel.app/seller)
+## Public devnet receipts
 
-## What goes on Solana
-
-The journey pass pays the carrier for one delivery report. Vercel checks the finalized transfer before releasing a paid summary. Viewing a report and refreshing the dashboards incur no network fee. The first TRK-072 pass transferred 0.01 devnet USDC at finalized slot 529754883 with provider reference `cold-relay-pi-20261205-PI-072`. [View the journey payment](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet)
-
-The seller can also choose **Send fleet request on devnet** under **Wallet messages**. This publishes two transactions. The agent sends a plain JSON array of truck numbers, such as `[71,72]` for two trucks. The live fleet request lists all 50 numbers. The carrier polls them and publishes a JSON reply containing the request transaction signature and a salted SHA-256 fingerprint of the full snapshot. The Pi stores the readings and a fresh private salt, and checks the fingerprint against the confirmed reply. A verified match tells the operator that the stored snapshot agrees with the public receipt. Assessing the physical accuracy of a sensor requires separate evidence. Both receipts link to Solana Explorer.
-
-The agent sends one devnet lamport to the carrier with the request. The carrier sends one back with the reply. Each signer pays its own network fee. At 5,000 lamports per transaction the two fees total 0.00001 devnet SOL. The seller console shows the actual confirmed fees. Earlier demo exchanges published virtual sensor readings as reversible hex in seven reply memos. Those historical transactions are still public.
-
-| Live role | Solana devnet public address |
+| Flow | What either party can check |
 | --- | --- |
-| Wholesaler’s agent pays | [ASmPZd6aypgJXjvjisr75w1btmKGbbZLZrG9L2hYKZTN](https://explorer.solana.com/address/ASmPZd6aypgJXjvjisr75w1btmKGbbZLZrG9L2hYKZTN?cluster=devnet) |
-| Strawberry carrier receives | [EsuMJ5EPjwcoYtDao7ugEN8nCkm4fYsBfhZZE2gm21tw](https://explorer.solana.com/address/EsuMJ5EPjwcoYtDao7ugEN8nCkm4fYsBfhZZE2gm21tw?cluster=devnet) |
+| Journey pass on public devnet | At finalized slot `529754883`, the buyer paid 0.01 USDC and the carrier received 0.01 USDC. The gateway checks both token balances before releasing the report. After a timeout the agent looks up the same purchase before retrying. |
+| Fleet messages on public devnet | The published reply ties one batch of readings to one specific request. The raw readings and random salt stay off-chain. In the linked exchange the wallets returned the one lamport they sent and each paid a 5,000-lamport network fee. Routine sensor updates carry no blockchain fee. |
 
-## Archived journey evidence
+The carrier's Raspberry Pi samples 50 virtual trucks every six seconds. The seller sees raw temperature and door histories. The buyer gets dispatch advice for two bookings. Both workspaces are public for judging.
 
-The original receiving case used two deliveries and five signed batches per journey. Its payment receipt and finalized hash anchors are available independently of the live dashboard. [Archived payment](https://explorer.solana.com/tx/5hisWh9wmdnEfVVfVYWJ84pq1K6cFJqwzNVUnyxz368QkQq7tJxDRqEChSSpvPYAE3RSsexnSRXT7BMXGXmj6YSZ?cluster=devnet) · [Batch transaction manifest](lib/anchor-manifest.json)
+The Pi signs the readings. Inspecting the berries on arrival is still how the parties can assess damage. US produce-dispute guidance considers the contract, transit records and condition at delivery together. UC Davis puts optimum strawberry storage near 0°C. The parties in our scenario chose 6°C as the point to open a freight review. [USDA produce contracting guidance](https://www.ams.usda.gov/rules-regulations/paca/top-10-contracting-issues) · [UC Davis strawberry handling guide](https://postharvest.ucdavis.edu/produce-facts-sheets/strawberry)
 
-## Run and verify
+## Reproduce the payment and escrow checks
 
-Use Node 24 for the Vercel app. Run `npm test` for its offline tests. For the complete site run `vercel dev` with the following server-side settings. On the Pi, install the carrier service and configure its authenticated HTTPS ingress as described in the [Pi setup guide](carrier/README.md).
-
-| Component | Responsibility |
-| --- | --- |
-| Buyer browser | Displays delivery status, dispatch recommendations, and the reviewed journey pass. |
-| Seller browser | Displays the virtual fleet’s sensor activity and wallet receipts. |
-| Vercel | Verifies the Pi signature, derives buyer summaries and manages the shared buyer’s devnet spending. |
-| Raspberry Pi | Reads the simulated sensors, signs the response and acknowledges each durable agent log entry by its request ID. |
-
-| Variable | Purpose |
-| --- | --- |
-| `SDP_API_KEY` | Devnet wallet read, transfer read and transfer execute access for the configured buyer wallet. |
-| `PI_CARRIER_WALLET` | New active SDP carrier wallet’s public address. Configure the same address on the Pi. |
-| `STRAWBERRY_ORIGIN` | HTTPS origin of the Pi ingress. |
-| `STRAWBERRY_TOKEN` | Random bearer secret of at least 32 characters for Vercel-to-Pi requests. |
-| `STRAWBERRY_PUBLIC_KEY` | Pi report-signing public key in base64 SPKI DER. The private key stays on the Pi. |
-| `TRIP_SIGNING_KEY` | Archived demo carrier Ed25519 private key in base64 PKCS8 DER. The matching SPKI public key is pinned in `public/carrier-key.js`. Update the pin if you supply your own signer. |
-
-Keep the buyer’s API key on Vercel, and the Pi’s private signing keys on the Pi. The Vercel gateway authenticates each Pi request with `STRAWBERRY_TOKEN`. Both demo workspaces open directly in a browser.
-
-Run `curl -fsS https://alfrdhack.vercel.app/api/buyer` to inspect the buyer’s delivery summaries. Open `/seller` to inspect the virtual sensors and request trace. The Pi writes its durable log to `/var/lib/cold-relay-strawberry/agent.jsonl`.
-
-To check a live pass in a terminal, set `PI_CARRIER_WALLET` to its public address and run `node scripts/verify-payment.mjs <live-signature> PI-072`. Use the signature from the pass receipt.
-
-### Archived payment and batch verification
-
-To independently check both the debit and the credit against Solana's finalized public ledger, run
+With Node.js 24 and npm, install the locked dependencies. The two suites run locally with ephemeral wallets and the checked-in escrow program.
 
 ```sh
-node scripts/verify-payment.mjs 5hisWh9wmdnEfVVfVYWJ84pq1K6cFJqwzNVUnyxz368QkQq7tJxDRqEChSSpvPYAE3RSsexnSRXT7BMXGXmj6YSZ
+git clone https://github.com/Syanhlu/alfrdhack.git
+cd alfrdhack
+npm ci
+npm test
+npm run test:dock
 ```
 
-This read-only command verifies the TRK-072 buyer debit and carrier credit of 0.01 test USDC at finalized slot 529745744. Reopening this trip in the shared demo reuses that payment.
-
-To publish a group from the replay as a carrier operator, run the following from the repository with the demo carrier’s funded devnet key and the matching report key. Both inputs are base64 PKCS8 Ed25519 key files. Keep the private journal across retries so the same signed transaction can be reconciled after a timeout.
+To check the published journey pass directly against Solana devnet, run this read-only command from the repository root. The wallet address below is the carrier's public address. The expected result is **0.01 USDC at finalized slot 529754883**.
 
 ```sh
-node scripts/publish-batches.mjs TRK-072 4 --carrier-key /secure/carrier-pkcs8 --report-key /secure/report-pkcs8 --journal /secure/anchor-journal
+PI_CARRIER_WALLET=EsuMJ5EPjwcoYtDao7ugEN8nCkm4fYsBfhZZE2gm21tw \
+  node scripts/verify-payment.mjs 3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ PI-072
 ```
 
-Use `--all` in place of the trip and group to publish both complete journeys. The publisher checks each finalized memo’s signer, group and digest and records its public transaction signature in `lib/anchor-manifest.json`. Replays use those receipts. A production integration would trigger publication from authorised carrier telemetry and give each customer its own access and wallet policy.
+<details>
+<summary>Run the full site or inspect the archived journeys</summary>
 
-If the carrier already supplies a signed batch, pass `--envelope signed-group.json` or `--envelope -` for standard input in place of `--report-key` for one group. This path checks the signature, journey and expected replay readings before publishing. For a group missing from the saved manifest, the public API looks through the carrier’s latest 100 finalized transactions and verifies the single matching memo. The manifest preserves older references. The dashboard retries pending checks and allows a manual recheck when the public RPC is busy.
+Use `vercel dev` with a configured carrier service. Set `STRAWBERRY_ORIGIN`, `STRAWBERRY_TOKEN` and `STRAWBERRY_PUBLIC_KEY` on the gateway so it can reach the Pi and verify its signature. Journey payments also use `SDP_API_KEY` and `PI_CARRIER_WALLET`. Keep private signing material on the Pi and the payment API key on the backend. The archived signed reports use a separate `TRIP_SIGNING_KEY`. [Pi setup](carrier/README.md) · [Escrow build and devnet setup](programs/dock/README.md)
+
+Read the buyer's two delivery summaries with `curl -fsS https://alfrdhack.vercel.app/api/buyer`. On the seller console, **Inspect request trace** shows each sensor poll and its duration. To exercise the successful freight payout, create an agreement there for **TRK-081 · Stays within range**, then approve it on the buyer desk.
+
+The earlier two-journey exercise published five signed batches per truck. Its receipts remain public. The operator script in `scripts/publish-batches.mjs` accepts an existing signed envelope or a report-signing key and journals submissions across retries. Earlier fleet memos contain publicly decodable virtual readings. The current exchange publishes a salted fingerprint. [Archived payment](https://explorer.solana.com/tx/5hisWh9wmdnEfVVfVYWJ84pq1K6cFJqwzNVUnyxz368QkQq7tJxDRqEChSSpvPYAE3RSsexnSRXT7BMXGXmj6YSZ?cluster=devnet) · [Batch receipt manifest](lib/anchor-manifest.json)
+
+</details>
+
+## Team and first pilot
+
+Our hackathon build connects a Raspberry Pi carrier service, two browser workspaces and a Rust escrow program. The fleet is synthetic. A first pilot would pair one UK produce wholesaler with a refrigerated carrier that already records temperature and door openings. [Project contributors](https://github.com/Syanhlu/alfrdhack/graphs/contributors)
+
+Carriers can already share live data through products such as Thermo King ColdChain Link. A buyer who gets that feed with freight has little reason to buy it again. We'd use that existing feed to compare time from delivery to payment on clean loads and count how often the parties release a temperature hold after inspection. We'd ask buyers whether the benefit justifies tying up their freight money before departure, and whether either party would pay a fee per settled journey. [Thermo King ColdChain Link](https://europe.thermoking.com/applications/connected-solutions/coldchain-link)
+
+Before moving real freight money, we would connect calibrated sensors, give each customer its own access and wallet controls, and run the escrow on public devnet with both parties.
