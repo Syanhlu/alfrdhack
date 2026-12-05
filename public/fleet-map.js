@@ -28,7 +28,12 @@ function mountMap(root) {
         <div class="fm-progress"><div><span>Journey progress</span><output></output></div>
           <progress max="100" aria-label="Selected truck journey progress"></progress></div>
         <button id="fleet-map-zoom" class="fm-route-button" type="button" aria-pressed="false">Zoom to route</button>
-        <div id="fleet-map-sensor"><span class="fm-caption">Latest signed reading</span><p></p><small></small></div>
+        <div id="fleet-map-sensor"><span class="fm-caption">Latest signed reading</span><p></p><small></small>
+          <figure class="fm-trend" hidden><figcaption></figcaption>
+            <svg viewBox="0 0 280 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="fm-trend-times"><time></time><time></time></div><small class="fm-trend-doors"></small>
+          </figure>
+        </div>
       </div>
     </div>`;
 
@@ -88,17 +93,24 @@ function mountMap(root) {
   let visible = true;
   let timer;
   let viewScale = 1;
-  const samples = new Map();
+  const samples = new Map(fleetRoutes.map(route => [route.id, []]));
   const progress = $('.fm-progress progress');
   const percent = $('.fm-progress output');
   const origin = $('.fm-origin');
   const destination = $('.fm-destination');
   const sensor = $('#fleet-map-sensor p');
   const sampleStamp = $('#fleet-map-sensor small');
+  const trend = $('.fm-trend');
+  const plot = $('.fm-trend svg');
+  const caption = $('.fm-trend figcaption');
+  const [from, to] = trend.querySelectorAll('time');
+  const doors = $('.fm-trend-doors');
   const fmt = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'});
 
   function renderSample() {
-    const sample = samples.get(selected.route.id);
+    const history = samples.get(selected.route.id);
+    const sample = history.at(-1);
+    trend.hidden = history.length < 2;
     if (!sample) {
       sensor.textContent = 'Request fleet readings to see the latest sample.';
       sampleStamp.textContent = '';
@@ -109,6 +121,29 @@ function mountMap(root) {
     const location = coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon)
       ? ' · ' + coords.lat.toFixed(3) + '°, ' + coords.lon.toFixed(3) + '°' : '';
     sampleStamp.textContent = fmt.format(new Date(sample.at)) + ' UTC' + location;
+    if (trend.hidden) return;
+
+    const first = history[0], start = Date.parse(first.at), end = Date.parse(sample.at);
+    const temps = history.map(s => s.temp);
+    const low = Math.floor(Math.min(...temps, 6)) - .5, high = Math.ceil(Math.max(...temps, 6)) + .5;
+    const y = t => 47 - (t - low) * 42 / (high - low);
+    const points = history.map(s => [4 + (Date.parse(s.at) - start) * 272 / (end - start), y(s.temp)]);
+    plot.replaceChildren();
+    addShape(plot, 'line', {class:'fm-limit',x1:0,x2:280,y1:y(6),y2:y(6)});
+    // Leave a break when scans stopped or several refreshes were missed.
+    const line = points.map(([x,yy],i) => {
+      const move = i === 0 || Date.parse(history[i].at) - Date.parse(history[i-1].at) > 20_000;
+      return (move ? 'M' : 'L') + x.toFixed(1) + ' ' + yy.toFixed(1);
+    }).join(' ');
+    addShape(plot, 'path', {class:'fm-trend-line',d:line});
+    for (const [i, [cx,cy]] of points.entries()) {
+      addShape(plot, 'circle', {cx,cy,r:history[i].door === 'open' ? 2.8 : 1.8, class:history[i].door});
+    }
+    from.dateTime = first.at; from.textContent = fmt.format(start);
+    to.dateTime = sample.at; to.textContent = fmt.format(end) + ' UTC';
+    caption.textContent = first.temp.toFixed(1) + ' → ' + sample.temp.toFixed(1) + ' °C · ' + history.length + ' readings';
+    const open = history.filter(s => s.door === 'open').length;
+    doors.textContent = 'Dashed line marks 6 °C. ' + (open ? 'Door open on ' + open + ' of ' + history.length + ' readings (orange).' : 'Door closed at every reading.');
   }
   function draw() {
     const time = pausedAt ?? Date.now();
@@ -186,10 +221,11 @@ function mountMap(root) {
   new IntersectionObserver(([entry]) => {visible = entry.isIntersecting; playback();}).observe(root);
   window.addEventListener('fleet-readings', e => {
     for (const sample of e.detail) {
-      if (Number.isFinite(sample.temp) && ['open','closed'].includes(sample.door) && Number.isFinite(Date.parse(sample.at))) {
-        const prior = samples.get(sample.tripId);
-        if (!prior || Date.parse(sample.at) >= Date.parse(prior.at)) samples.set(sample.tripId,sample);
-      }
+      const history = samples.get(sample.tripId), at = Date.parse(sample.at);
+      if (!history || !Number.isFinite(sample.temp) || !['open','closed'].includes(sample.door) || !Number.isFinite(at)) continue;
+      if (history.length && at <= Date.parse(history.at(-1).at)) continue;
+      history.push(sample);
+      while (at - Date.parse(history[0].at) > 600_000) history.shift();
     }
     renderSample();
   });

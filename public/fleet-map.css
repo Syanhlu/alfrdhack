@@ -52,6 +52,16 @@
 #fleet-map-sensor { border-top:1px solid #c3cfbe; padding-top:10px; width:100%; margin-top:auto; }
 #fleet-map-sensor p { font-size:.83rem; color:#2c4835; line-height:1.45; margin:3px 0 0; }
 #fleet-map-sensor small { display:block; font: .67rem/1.5 ui-monospace,monospace; color:#4b6050; }
+.fm-trend { margin:8px 0 0; }
+.fm-trend figcaption { color:#244532; font-size:.78rem; font-weight:600; }
+.fm-trend svg { display:block; width:100%; height:48px; margin-top:3px; background:#f8faf5; border-block:1px solid #d2ddcf; }
+.fm-trend-line,.fm-limit { fill:none; vector-effect:non-scaling-stroke; }
+.fm-trend-line { stroke:#2b6545; stroke-width:1.65; }
+.fm-limit { stroke:#849481; stroke-width:1; stroke-dasharray:3 3; }
+.fm-trend circle { fill:#2b6545; }
+.fm-trend circle.open { fill:#ad4e17; }
+.fm-trend-times { display:flex; justify-content:space-between; font:.65rem/1.65 ui-monospace,monospace; color:#506551; }
+#fleet-map-sensor .fm-trend-doors { font-size:.72rem; line-height:1.4; font-family:inherit; }
 .fm-panel { min-height:390px; }
 @media(max-width:640px) {
   .fm-layout { grid-template-columns:1fr; }

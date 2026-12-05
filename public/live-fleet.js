@@ -1,4 +1,5 @@
 import { fleetRoutes } from './fleet-routes.mjs';
+import { startFleetWatch } from './fleet-watch.js';
 
 const fleetIds = fleetRoutes.map(route => route.id);
 const passId = 'PI-072';
@@ -178,11 +179,16 @@ function fleetSweep(trace) {
 
 export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
   const scan = el('live-scan'), monitor = el('live-monitor'), state = el('live-state');
+  const watch = el('live-watch'), watchStatus = el('live-watch-status');
   const rows = el('live-steps');
   let running = false;
+  let consoleBusy = false, stopWatch, watchPoll, watchState;
   let checking = false, paid = false;
   try { checking = sessionStorage.getItem('cold-relay-pi-pass-pending') === '1'; } catch { /* Optional tab recovery. */ }
-  const notify = (message, status='ready') => { state.textContent = message; state.dataset.state = status; };
+  const notify = (message, status='ready') => {
+    if (state.textContent!==message) state.textContent=message;
+    state.dataset.state=status;
+  };
   const setChecking = value => {
     checking = value;
     try { sessionStorage.setItem('cold-relay-pi-pass-pending', value ? '1' : '0'); } catch { /* Keep in memory. */ }
@@ -302,25 +308,33 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
     return true;
   }
   function renderResult(result) {
-    const group = el('live-readings'); group.replaceChildren();
+    const group = el('live-readings');
     let list=group;
     if (result.readings.length>1) {
       const readings=result.readings;
       const out=readings.filter(reading=>reading.temp>6 || reading.temp<0).length;
-      const summary=text('p',''); summary.className='live-result-summary';
-      summary.append(text('strong',readings.length+' trucks verified'),text('span',out+' outside the 0–6°C demo range'));
-      list=text('div',''); list.className='live-reading-list'; list.tabIndex=0;
-      list.setAttribute('role','region'); list.setAttribute('aria-label','All verified truck readings');
-      group.append(summary,list);
-    }
+      list=group.querySelector('.live-reading-list');
+      if (!list) {
+        const summary=text('p',''); summary.className='live-result-summary';
+        summary.append(text('strong',readings.length+' trucks verified'),text('span',''));
+        list=text('div',''); list.className='live-reading-list'; list.tabIndex=0;
+        list.setAttribute('role','region'); list.setAttribute('aria-label','All verified truck readings');
+        group.replaceChildren(summary,list);
+      }
+      group.querySelector('.live-result-summary span').textContent=out+' outside the 0–6°C demo range';
+    } else group.replaceChildren();
+    const existing = new Map(Array.from(list.children, row => [row.dataset.trip,row]));
     for (const reading of result.readings) {
-      const row = text('div',''); row.className = 'live-reading';
-      const link=text('a',reading.tripId); link.href='#fleet-map';
-      link.setAttribute('aria-label','Show '+reading.tripId+' on the fleet map');
-      link.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('fleet-select',{detail:reading.tripId})));
-      row.append(link,text('strong',reading.temp.toFixed(1)+'°C'),
-        text('small', 'Door '+reading.door+' · '+clock(reading.at)+' UTC'));
-      list.append(row);
+      let row = existing.get(reading.tripId);
+      if (!row) {
+        row=text('div',''); row.className='live-reading'; row.dataset.trip=reading.tripId;
+        const link=text('a',reading.tripId); link.href='#fleet-map';
+        link.setAttribute('aria-label','Show '+reading.tripId+' on the fleet map');
+        link.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('fleet-select',{detail:reading.tripId})));
+        row.append(link,text('strong',''),text('small','')); list.append(row);
+      }
+      row.querySelector('strong').textContent=reading.temp.toFixed(1)+'°C';
+      row.querySelector('small').textContent='Door '+reading.door+' · '+clock(reading.at)+' UTC';
     }
     window.dispatchEvent(new CustomEvent('fleet-readings',{detail:result.readings}));
     if (result.history?.length) {
@@ -335,20 +349,21 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
     log.prepend(row); while(log.children.length>10) log.lastElementChild.remove();
     log.parentElement.hidden=false;
   }
-  async function run(view, emit, command) {
+  async function runOnce(view, emit, command, automatic=false) {
     if (running) return {message:'A fleet request is already running.',liveFleet:true};
     running=true;
     const trace=makeTrace(view,command || (view==='fleet'?'Request fleet readings':'Open live truck 72 pass'));
     let waiting, sent, gateway, failure, sweep;
     const sensorRows=new Map();
     const progress=text('p','Awaiting this request’s signed readings…');
-    el('live-readings').replaceChildren(progress);
+    const keepReadings = automatic && el('live-readings').querySelector('.live-reading-list');
+    if (!keepReadings) el('live-readings').replaceChildren(progress);
     try {
       if (view === 'journey' && !await pass(emit,trace)) {
         el('live-readings').replaceChildren(text('p','The sensor request was cancelled.'));
         notify('Review cancelled. No payment submitted.'); return {message:state.textContent,liveFleet:true};
       }
-      notify('Sending your request to the fleet agent…');
+      if (!automatic) notify('Sending your request to the fleet agent…');
       emit({node:'agent',phase:'start',label:'Requesting live strawberry readings',at:Date.now()});
       waiting=trace.begin('gateway','Browser → fleet agent',view==='journey'?'Request history and check the journey pass on devnet.':'Request the free fleet snapshot.',JSON.stringify({view}));
       const result=await streamFleet(view,frame=>{
@@ -367,7 +382,7 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
         if (view==='fleet' && (frame.step==='sensor-request' || frame.step==='sensor-reply')) {
           if (!sweep) {
             sweep=fleetSweep(trace);
-            notify('The Pi is polling '+fleetIds.length+' truck sensors.');
+            if (!automatic) notify('The Pi is polling '+fleetIds.length+' truck sensors.');
             emit({node:'carrier',phase:'start',label:'Polling '+fleetIds.length+' truck sensors',at:Date.parse(frame.at)});
           }
           progress.textContent=sweep.poll(frame);
@@ -391,7 +406,7 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
         if(frame.step==='sent') sent=row;
         if(frame.step==='sensor-reply') sensorRows.set(frame.tripId,row);
         el('live-request-id').textContent='Request '+frame.requestId;
-        notify(title+'.');
+        if (!automatic) notify(title+'.');
         emit({node,phase:'done',label:title,detail:frame.detail,at:Date.parse(frame.at)});
         if(frame.step==='sensor-request') {
           waiting=trace.begin('sensor-reply','Awaiting sensor reply · '+frame.tripId,'Simulated device call in progress.', '',{tripId:frame.tripId});
@@ -408,16 +423,56 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
       }
       renderResult(result);
       notify('Loop complete. '+result.readings.length+' signed '+(result.readings.length===1?'reading':'readings')+' verified and logged on the Pi.');
-      return {message:state.textContent,liveFleet:true};
+      return {message:state.textContent,liveFleet:true,loggedAt:result.loggedAt};
     } catch(e) {
       failure=e?.message || 'The fleet request could not be completed.';
-      el('live-readings').replaceChildren(text('p','No verified readings from this request.'));
+      if (!keepReadings) el('live-readings').replaceChildren(text('p','No verified readings from this request.'));
       notify(failure,'error'); emit({node:'agent',phase:'error',label:'Fleet request stopped',detail:failure,at:Date.now()});
       return {message:state.textContent,liveFleet:true};
     } finally {trace.stop(failure,gateway); running=false; refreshLabel();}
   }
+  function refreshControls() {
+    scan.disabled=monitor.disabled=consoleBusy;
+    watch.disabled=watchState?.status!=='watching' && (consoleBusy || Boolean(watchPoll) || running);
+  }
+  function showWatch(session) {
+    watchState=session;
+    const seconds=Math.floor(session.elapsedMs/1000);
+    const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    const active=session.status==='watching';
+    watch.textContent=active?'Stop watch':'Start 10-minute watch';
+    watchStatus.dataset.state=session.status;
+    watchStatus.dataset.updates=String(session.updates);
+    const parts=[
+      active?'Watching':session.status==='complete'?'Watch complete':'Watch stopped',
+      elapsed+' / 10:00',session.updates+' verified '+(session.updates===1?'update':'updates')
+    ];
+    if (session.lastAt) parts.push('Last '+clock(session.lastAt).slice(0,8)+' UTC');
+    if (session.error) parts.push(session.error+(active?' Retrying.':''));
+    if (!active && session.polling) parts.push('Finishing current scan');
+    watchStatus.textContent=parts.join(' · ');
+    refreshControls();
+  }
+  watch.onclick=()=>{
+    if (watchState?.status==='watching') return stopWatch();
+    if (consoleBusy || running || watchPoll) return;
+    stopWatch=startFleetWatch(async()=>{
+      watchPoll=runOnce('fleet',()=>{},'Scheduled free fleet scan',true);
+      try {
+        const result=await watchPoll;
+        if (!result.loggedAt) throw Error(result.message);
+        return result.loggedAt;
+      } finally {watchPoll=undefined;}
+    },showWatch);
+  };
+  async function run(view, emit, command) {
+    stopWatch?.();
+    if (watchPoll) await watchPoll;
+    return runOnce(view,emit,command);
+  }
+  window.addEventListener('pagehide',()=>stopWatch?.());
   scan.onclick = () => submit('Request fleet readings'); monitor.onclick = () => submit('Open live truck 72 pass');
   refreshLabel();
   fetch('/api/live-fleet',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async r=>{if(r.ok) wallets(await r.json());}).catch(()=>{});
-  return {run,setBusy(value) { scan.disabled=monitor.disabled=value; }};
+  return {run,setBusy(value) { consoleBusy=value; refreshControls(); }};
 }

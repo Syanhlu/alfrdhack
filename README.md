@@ -4,6 +4,8 @@ Cold Relay connects a wholesaler’s fleet agent to a Raspberry Pi acting as a s
 
 ## Try the live Pi
 
+Choose **Start 10-minute watch** for repeated free snapshots of the 50 trucks. The first scan starts immediately. The dashboard requests another roughly every six seconds and updates when the Pi's signed readings arrive. Select a truck on the map to follow its temperature and door state. You can stop the watch early. Each refresh uses the existing carrier connection, so the watch makes zero Solana transfers and incurs zero network fees. The paid journey pass is a separate action.
+
 The map moves automatically along approximate freight corridors in England, Scotland, Wales and Northern Ireland. The demo compresses roughly 100 km of travel into one minute. Trucks return on the same corridor after reaching a depot. The map and the Pi share a route clock, so each signed sample records the simulated position at the moment the Pi polled that truck.
 
 1. Click **Request fleet readings**, or type **Check all trucks** in the fleet agent. Open **Request trace** to see the message sent to the Pi. The Pi polls up to ten truck sensors at once. Expand a truck to see the request, reply and measured time in milliseconds.

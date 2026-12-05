@@ -4,6 +4,10 @@
 .live-heading h1 { margin:0; font-size:clamp(36px,5vw,54px); line-height:1.05; letter-spacing:-.05em; }
 .live-heading p { margin:.45rem 0 0; color:#495f50; }
 .live-heading>a { color:#29583d; font-size:.88rem; text-underline-offset:3px; }
+.live-heading { align-items:center; }
+.live-watch-control { padding-block:4px; }
+#live-watch { min-height:42px; background:#244d38; color:white; border-color:#244d38; }
+#live-watch-status { max-width:36ch; margin:6px 0 0; font-size:.81rem; line-height:1.35; font-variant-numeric:tabular-nums; }
 #live-fleet h2 { font-size:20px; letter-spacing:-.035em; }
 .live-grid { display:grid; grid-template-columns:1fr 1fr; border-block:1px solid var(--desk-rule); }
 .live-request,.live-readings { padding:20px 24px; min-width:0; }

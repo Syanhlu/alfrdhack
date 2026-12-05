@@ -1,6 +1,10 @@
 # Strawberry carrier on the Raspberry Pi
 
-The Pi reads 50 local simulated trailer sensors (TRK-071 through TRK-120) when a request arrives. TRK-071 cycles through a door opening and cooling. TRK-072 warms with the door closed. A minute of wall-clock time runs one simulated cycle. The paid TRK-072 journey view adds five readings ending at the current observation. It reconstructs the preceding 40 seconds with that same deterministic simulator. The separate delivery replay in the receiving desk uses its archived readings and devnet receipts.
+The Pi samples 50 simulated trailers (TRK-071 through TRK-120) when a request arrives. Their temperature and door readings follow a repeating ten-minute UTC clock. Everyone watching at the same time joins the same cycle. Map positions follow each truck’s separate route clock.
+
+Truck 71’s door opens 3 minutes 40 seconds into the cycle and closes 70 seconds later. Its return air warms while the door is open and cools afterward. Truck 72 warms from 4.8°C to 9.0°C over seven minutes with its door closed, then cools over the remaining three minutes. Five minutes in, both read 7.8°C. Truck 71 is cooling and truck 72 is still warming. The other 48 trucks have staggered door openings and refrigeration cycles.
+
+The paid TRK-072 journey view reconstructs the preceding 40 seconds with the same simulator and includes five readings ending at the current observation. The separate delivery replay in the receiving desk uses its archived readings and devnet receipts.
 
 ## Service
 

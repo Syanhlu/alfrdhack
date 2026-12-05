@@ -17,6 +17,32 @@ const signingKey = keys.privateKey.export({ format: 'der', type: 'pkcs8' }).toSt
 const pinned = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
 const makeRequest = (view, ids) => ({ requestId: randomUUID(), requestedAt: new Date().toISOString(), tripIds: ids, view });
 
+test('ten minutes of five-second samples repeat smoothly for all 50 trucks', () => {
+  const start = Date.UTC(2026, 11, 5, 12, 0, 0);
+  const sample = (id, seconds) => readSensor(id, start + seconds * 1000);
+  for (const {id} of fleetRoutes) {
+    let previous = sample(id, -5);
+    const temperatures = new Set();
+    for (let seconds = 0; seconds < 600; seconds += 5) {
+      const reading = sample(id, seconds);
+      const nextCycle = sample(id, seconds + 600);
+      assert.equal(nextCycle.temp, reading.temp);
+      assert.equal(nextCycle.door, reading.door);
+      assert.ok(Math.abs(reading.temp - previous.temp) <= 0.6);
+      temperatures.add(reading.temp);
+      previous = reading;
+    }
+    assert.ok(temperatures.size > 10);
+  }
+  assert.equal(sample('TRK-071',285).door,'open');
+  assert.equal(sample('TRK-071',300).door,'closed');
+  assert.equal(sample('TRK-071',300).temp,7.8);
+  assert.equal(sample('TRK-072',300).temp,7.8);
+  assert.ok(sample('TRK-071',320).temp < 7.8);
+  assert.ok(sample('TRK-072',320).temp > 7.8);
+  assert.equal(sample('TRK-072',320).door,'closed');
+});
+
 test('Pi processes a scoped fleet or journey request, signs the local sample, and persists one agent log', async t => {
   const stateDir = mkdtempSync(join(tmpdir(), 'strawberry-service-'));
   t.after(() => rmSync(stateDir, {recursive:true,force:true}));
