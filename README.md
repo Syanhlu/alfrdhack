@@ -2,9 +2,11 @@
 
 Cold Relay helps a strawberry wholesaler decide which incoming delivery needs a call to dispatch. The Raspberry Pi runs 50 virtual refrigerated trucks. The buyer sees delivery advice for their two booked journeys. The seller operates the Pi and can inspect the underlying sensor readings.
 
-## Freight settlement at the dock
+## Freight agreement
 
-Open **Dock payout** for two fixed strawberry arrival replays. Each reserves 1.00 devnet USDC. The Pi checks 71 readings from the final seven minutes and signs how many fell outside the agreed 0–6°C range. Zero excursions releases the full deposit. Any excursion holds the full amount for inspection. The raw readings stay on the Pi. [Program and setup](programs/dock/README.md)
+Create a freight agreement in the **seller console**. Choose the warming truck (TRK-072) or the in-range truck (TRK-081). The **buyer desk** shows the same offer and can reserve 1.00 demo USDC against the published 0–6°C rule. Both pages follow the same agreement. The Pi advances the seven-minute journey in accelerated time, including after both pages close.
+
+The money starts in escrow. A temperature excursion flags a dispute immediately. At delivery, the Pi submits the signed 71-reading summary to the Solana program running locally in LiteSVM. The program leaves the full deposit in escrow after an excursion and pays the seller when all readings stayed in range. The replay uses local tokens. An explicitly funded devnet booking uses a separately configured program and wallet. [Program and setup](programs/dock/README.md)
 
 ## Try the two workspaces
 

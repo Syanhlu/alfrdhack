@@ -3,7 +3,8 @@ import { createHash, createPrivateKey, createPublicKey, randomInt, sign, timingS
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { maxRequestAgeMs, sensorIdFor, sensorMessageFor, validRequest, validWalletAddress, verifyCarrierResponse } from './protocol.mjs';
-import { dockEvidence, dockTrips } from './dock.mjs';
+import { arrivedAt, dockEvidence, dockTrips } from './dock.mjs';
+import { openAgreements } from './agreement.mjs';
 import { openFleetHistory } from './history.mjs';
 import { openAgentLog } from './log.mjs';
 import { readSensor } from './sensor.mjs';
@@ -79,7 +80,18 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
       const envelope = await acquire({request},time(),performance.now(),()=>{});
       return verifyCarrierResponse(envelope,request,publicKey,clock()).readings;
     }});
-  return createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
+  const agreements=openAgreements({directory:stateDir,clock,sensor,
+    getEvidence:tripId=>dockEvidence(tripId,settlementWallet,privateKey,stateDir,clock()),
+    async runVm({id,tripId},evidence) {
+      const {runAgreementVm}=await import('./agreement-vm.mjs');
+      return runAgreementVm({id,tripId,arrivalMs:arrivedAt,carrierAddress:settlementWallet,piPublicKey:publicKey,evidence});
+    }});
+
+  const signedAgreement=()=>{
+    const payload=agreements.snapshot();
+    return {payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
+  };
+  const server=createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
     if (req.url === '/v1/fleet/history' && req.method === 'GET') {
       if (!timingSafeEqual(bearer,digest(req.headers.authorization || ''))) return reply(res,401,{message:'Unauthorised.'});
       if (!history) return reply(res,503,{message:'Fleet history unavailable.'});
@@ -88,6 +100,7 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     }
     if (req.url === '/health' && req.method === 'GET') return reply(res, 200, { service: 'strawberry-pi', status: 'ok' });
     const stream = req.url === '/v1/fleet/read-stream';
+    const agreementRoute=req.url==='/v1/fleet/agreement';
     const memoRoute = req.url === '/v1/fleet/memos';
     const dockTrip = dockTrips.find(id => req.url === '/v1/fleet/dock/' + id);
     if (dockTrip) {
@@ -96,9 +109,12 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
       try { return reply(res,200,dockEvidence(dockTrip,settlementWallet,privateKey,stateDir,clock())); }
       catch { return reply(res,503,{message:'Signed arrival evidence is unavailable.'}); }
     }
-    if (!stream && !memoRoute && !['/v1/fleet/read','/v1/fleet/log'].includes(req.url)) return reply(res, 404, { message: 'Unknown route.' });
-    if (req.method !== 'POST' && !(memoRoute && req.method === 'GET')) { res.setHeader('Allow', memoRoute?'GET, POST':'POST'); return reply(res, 405, { message: 'Unsupported method.' }); }
+    if (!stream && !memoRoute && !agreementRoute && !['/v1/fleet/read','/v1/fleet/log'].includes(req.url)) return reply(res, 404, { message: 'Unknown route.' });
+    if (req.method !== 'POST' && !((memoRoute || agreementRoute) && req.method === 'GET')) { res.setHeader('Allow', (memoRoute || agreementRoute)?'GET, POST':'POST'); return reply(res, 405, { message: 'Unsupported method.' }); }
     if (!timingSafeEqual(bearer, digest(req.headers.authorization || ''))) return reply(res, 401, { message: 'Unauthorised.' });
+    if (agreementRoute && req.method==='GET') {
+      try {return reply(res,200,signedAgreement());} catch {return reply(res,503,{message:'Agreement unavailable.'});}
+    }
     if (memoRoute && !memos) return reply(res,503,{message:'The devnet message wallets are unavailable.'});
     if (memoRoute && req.method === 'GET') return reply(res,200,memos.snapshot());
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { message: 'Use application/json.' });
@@ -116,6 +132,12 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
       request = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     } catch { return reply(res, 400, { message: 'Invalid JSON.' }); }
 
+    if (agreementRoute) {
+      try {
+        const status=await agreements.apply(request);
+        return reply(res,status,status===200?signedAgreement():{message:'Invalid or stale agreement.'});
+      } catch {return reply(res,503,{message:'Agreement unavailable.'});}
+    }
     if (memoRoute) {
       if (request?.action!=='publish' || Object.keys(request).length!==1) return reply(res,400,{message:'Expected a fleet memo request.'});
       try {return reply(res,202,memos.start());}
@@ -166,6 +188,8 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     }
     res.end();
   });
+  server.once('close',agreements.close);
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

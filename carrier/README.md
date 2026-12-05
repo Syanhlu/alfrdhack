@@ -8,6 +8,8 @@ The carrier stores ten minutes of sensor history in memory, including while the 
 
 ## Service
 
+For the freight agreement demo, install the locked Node dependencies with `npm ci --include=dev --include=optional` on the Pi and copy the escrow program and agreement modules as described in the [program setup](../programs/dock/README.md).
+
 Install `carrier/dock.mjs`, `carrier/history.mjs`, `carrier/server.mjs`, `carrier/protocol.mjs`, `carrier/sensor.mjs`, `carrier/log.mjs`, `carrier/memo-exchange.mjs`, `carrier/memo-chain.mjs`, and `carrier/solana-rpc.mjs` under `/opt/cold-relay/carrier`. Install `public/fleet-routes.mjs` and `public/fleet-memo-codec.mjs` under `/opt/cold-relay/public`. The unit uses `/usr/bin/node` (tested with Node 24). Configure these in `/etc/cold-relay/strawberry.env` with owner root and mode 0600.
 
 | Setting | Value |

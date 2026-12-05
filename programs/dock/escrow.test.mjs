@@ -13,7 +13,7 @@ import {mint,booking,stateSize,fundInstructions,checkEvidence,settleInstructions
 
 test('SPL escrow moves the exact funds based on the signed arrival and protects the claim', async t=>{
   const vm=new LiteSVM(), program=Keypair.generate().publicKey;
-  vm.addProgram(program,readFileSync(process.env.DOCK_SBF || 'target/deploy/cold_relay_dock.so'));
+  vm.addProgram(program,readFileSync(process.env.DOCK_SBF || new URL('./cold_relay_dock.so',import.meta.url)));
   const buyer=Keypair.generate(),carrier=Keypair.generate(),keys=generateKeyPairSync('ed25519');
   const pub=keys.publicKey.export({type:'spki',format:'der'}), oracle=new PublicKey(pub.subarray(-32));
   for (const who of [buyer,carrier]) vm.airdrop(who.publicKey,5_000_000_000n);

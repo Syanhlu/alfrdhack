@@ -13,12 +13,14 @@
   <script type="module" src="/buyer-wallets.js"></script>
   <link rel="stylesheet" href="/memo-display.css">
   <script type="module" src="/memo-display.js"></script>
+  <link rel="stylesheet" href="/agreement.css">
+  <script type="module" src="/agreement.js"></script>
 </head>
 <body>
 <a class="skip-to-content" href="#main">Skip to arrivals</a>
 <header class="mast"><div class="wrap mast-inner">
   <a href="/" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
-  <nav class="mast-nav" aria-label="Workspaces"><a href="/" aria-current="page">Buyer desk</a><a href="/dock.html">Dock payout</a><a href="/seller">Seller console ↗</a></nav>
+  <nav class="mast-nav" aria-label="Workspaces"><a href="/" aria-current="page">Buyer desk</a><a href="/seller">Seller console</a></nav>
   <span class="network"><i></i>Solana devnet</span>
 </div></header>
 <main class="wrap" id="main" tabindex="-1">
@@ -26,6 +28,9 @@
     <div><h1>Strawberry arrivals</h1><p>See which deliveries need a call before they reach the loading bay.</p></div>
     <span id="buyer-sync" role="status">Connecting to the carrier…</span>
   </header>
+  <section id="freight-agreement" data-role="buyer" aria-label="Freight escrow">
+    <h2>Freight escrow</h2><p>Loading the temperature agreement…</p>
+  </section>
   <div class="buyer-grid">
     <section class="journey-panel" aria-labelledby="journey-title">
       <div class="panel-top"><h2 id="journey-title">Incoming journeys</h2><span id="journey-total"></span></div>
