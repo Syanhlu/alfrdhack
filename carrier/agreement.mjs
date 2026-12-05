@@ -5,7 +5,6 @@ import { arrivedAt, dockTrips } from './dock.mjs';
 import { readSensor } from './sensor.mjs';
 
 const terms = { amountMicros:1_000_000, minC:0, maxC:6, totalChecks:71 };
-const checksEvery = 210;
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const validDemoId = id => typeof id==='string' && idPattern.test(id);
 const keysAre = (obj,keys) => !!obj && typeof obj === 'object' && Object.keys(obj).sort().join(',') === keys;
@@ -29,7 +28,9 @@ export function openAgreements({directory,clock=Date.now,sensor=readSensor,runVm
   async function advance() {
     if (current?.vmStatus!=='funded') return;
     const funded=Date.parse(current.fundedAt),now=clock();
-    const due=Math.min(terms.totalChecks,Math.floor((now-funded)/checksEvery));
+    // On the front-screen replay the Pi sends one opening reading, then three six-second samples per update.
+    const elapsed=now-funded;
+    const due=Math.min(terms.totalChecks,demoId ? 1+3*Math.floor(elapsed/2000) : Math.floor(elapsed/210));
     if (due>current.checked) {
       const next={...current}, start=arrivedAt-(terms.totalChecks-1)*6000;
       if (demoId) next.temperatures=[...current.temperatures];

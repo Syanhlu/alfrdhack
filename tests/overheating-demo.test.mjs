@@ -54,11 +54,18 @@ test('one click starts a separate signed presenter replay; a real program keeps 
   assert.equal((await pi('https://pi.example/v1/fleet/agreement/demo/'+a,{method:'GET',headers:{}})).status,401);
   let responses=await Promise.all([call({demo:a},'POST',start),call({demo:a},'POST',start)]);
   for(const {data,code} of responses){assert.equal(code,200);assert.equal(data.demo.heldMicros,1000000);assert.equal(data.demo.withheldMicros,0);}
-  now+=2100;await sleep(650);
-  assert.equal((await call({demo:a})).data.demo.temperatures[0],4.8);
+  now+=1000;await sleep(650);
+  const opening=(await call({demo:a})).data.demo;
+  assert.deepEqual(opening.temperatures,[4.8]);
+  now+=500;await sleep(650);
+  assert.deepEqual((await call({demo:a})).data.demo,opening);
+  now+=10500;await sleep(650);
+  const cool=(await call({demo:a})).data.demo;
+  assert.equal(cool.checked,19);assert.equal(cool.status,'monitoring');
   await call({demo:b},'POST',start);
-  now+=3000;await sleep(650);
+  now+=2000;await sleep(650);
   const warm=(await call({demo:a})).data.demo;
+  assert.equal(warm.checked,22);assert.equal(warm.temperatures.at(-1),6.1);
   assert.equal(warm.status,'held');assert.equal(warm.vmStatus,'funded');assert.equal(warm.payoutMicros,0);
   assert.ok(warm.checked<71);assert.equal(warm.withheldMicros,1000000);
   assert.equal(warm.temperatures[warm.firstBreachIndex-1],6);assert.equal(warm.temperatures[warm.firstBreachIndex],6.1);
@@ -66,7 +73,7 @@ test('one click starts a separate signed presenter replay; a real program keeps 
   assert.deepEqual((await call({demo:a},'POST',start)).data.demo,warm);
   assert.equal((await call()).data.agreement,null);
   server.emit('close');server=createCarrierServer(opts);
-  now+=11000;await sleep(750);
+  now+=34000;await sleep(750);
   const final=(await call({demo:a})).data.demo;
   assert.equal(final.temperatures.length,71);assert.equal(final.vmStatus,'review');assert.match(final.fingerprint,/^[a-f0-9]{64}$/);
   assert.equal(final.payoutMicros,0);assert.equal(final.heldMicros,1000000);

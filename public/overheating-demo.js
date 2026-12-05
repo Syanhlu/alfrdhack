@@ -130,7 +130,11 @@ function mount(){
       const data=await res.json();
       if(version!==revision)return;
       if(!valid(data))throw Error();
-      pending=false;state=data.demo;failures=0;remember();showNote();paint(state);
+      pending=false;failures=0;remember();showNote();
+      const next=data.demo;
+      if(!state || next.checked>state.checked || (next.checked===state.checked && next.vmStatus==='review' && state.vmStatus!=='review')){
+        state=next;paint(state);
+      }
       again=state.vmStatus!=='review';
     }catch{
       if(version!==revision)return;
