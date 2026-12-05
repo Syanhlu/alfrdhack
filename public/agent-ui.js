@@ -127,8 +127,8 @@ export function mountAgentConsole({ run, onBusy }) {
       const { node, phase, proof } = event;
       if (node === 'chain' && phase === 'done' && Number.isSafeInteger(proof?.slot)
           && proof.buyerDebit === '0.01' && proof.carrierCredit === '0.01') {
-        byId('buyer-debit').textContent = '−' + proof.buyerDebit + ' test USDC';
-        byId('carrier-credit').textContent = '+' + proof.carrierCredit + ' test USDC';
+        byId('buyer-debit').textContent = '−' + proof.buyerDebit + ' devnet USDC';
+        byId('carrier-credit').textContent = '+' + proof.carrierCredit + ' devnet USDC';
         byId('transfer-slot').textContent = 'Slot ' + proof.slot.toLocaleString('en-GB');
         byId('transfer-fee').textContent = Number.isSafeInteger(proof.feeLamports)
           ? 'Network fee ' + proof.feeLamports.toLocaleString('en-GB') + ' lamports' : '';

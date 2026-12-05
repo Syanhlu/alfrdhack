@@ -1,0 +1,21 @@
+#buyer-wallet-activity {padding:18px 20px;margin-top:18px;border:1px solid var(--edge);border-radius:8px;background:#fff;}
+#buyer-wallet-activity header {display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+#buyer-wallet-activity h2 {font-size:20px;margin:0;}
+#buyer-wallet-activity header p,.bw-legs p {color:#48604f;margin:6px 0;font-size:14px;}
+.bw-state {border-radius:4px;background:#f2f0d8;color:#6d5506;padding:3px 7px;font:600 12px/1.4 ui-monospace,monospace;}
+.bw-state[data-state=confirmed] {color:#245434;background:#e5f3dd;}
+.bw-state[data-state=failed] {color:#822b25;background:#ffebe5;}
+.bw-legs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:13px 0;}
+.bw-legs:empty {display:none;}
+.bw-legs section {border-left:3px solid #adac8c;background:#f6f7f1;padding:9px 12px;}
+.bw-legs section[data-state=confirmed] {border-color:#4c815c;}
+.bw-legs section[data-state=submitted] {border-color:#b98116;}
+.bw-legs h3 {font-weight:650;font-size:15px;margin:0;}
+#buyer-wallet-activity a {font-size:13px;color:#245437;text-decoration:underline;text-underline-offset:2px;}
+.bw-totals,.bw-details dl {font:12px/1.6 ui-monospace,monospace;color:#3d5644;}
+.bw-details summary {font-size:13px;cursor:pointer;color:#284d33;}
+.bw-details dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;}
+.bw-details dd {margin:0;overflow-wrap:anywhere;}
+@media(max-width:600px){#buyer-wallet-activity{padding:16px;}.bw-legs{grid-template-columns:1fr;}.bw-legs p{font-size:13px;}}
+
+.bw-legs .bw-memo {display:block;padding:9px 10px;margin:.45rem 0;background:#1e372a;color:#e1f5cc;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,monospace;}

@@ -14,6 +14,10 @@
   <link rel="stylesheet" href="/fleet-desk.css">
   <link rel="stylesheet" href="/seller.css">
   <script type="module" src="/seller.js"></script>
+  <link rel="stylesheet" href="/agreement.css">
+  <script type="module" src="/agreement.js"></script>
+  <link rel="stylesheet" href="/overheating-demo.css">
+  <script type="module" src="/overheating-demo.js"></script>
 </head>
 <body>
 <a class="skip-to-content" href="#main">Skip to seller console</a>
@@ -24,26 +28,18 @@
       <a href="/">Buyer desk</a><a href="/seller" aria-current="page">Seller console</a>
     </nav>
     <span class="network"><i></i>Solana devnet</span>
-    <button id="seller-signout" type="button" hidden>Sign out</button>
   </div>
 </header>
 <main id="main" class="wrap" tabindex="-1">
-  <section id="seller-gate" aria-labelledby="gate-title">
-    <h1 id="gate-title">Seller sign-in</h1>
-    <p>Open your Raspberry Pi console to see the truck sensors, signed readings and carrier wallet.</p>
-    <form id="seller-signin" method="post" action="/api/seller-session">
-      <label for="seller-password">Seller password</label>
-      <input id="seller-password" name="password" type="password" autocomplete="current-password" required disabled>
-      <button class="btn primary" type="submit" disabled>Open seller console</button>
-    </form>
-    <p id="seller-message" role="status">Checking your session…</p>
-    <a class="seller-back" href="/">Return to buyer desk</a>
-  </section>
-  <section id="live-fleet" aria-labelledby="live-title" hidden>
+  <section id="live-fleet" aria-labelledby="live-title">
     <header class="live-heading">
       <div><h1 id="live-title" tabindex="-1">Carrier sensor console</h1><p>Raspberry Pi · 50 virtual refrigerated trucks across the UK</p></div>
       <span id="live-watch-status">Connecting to fleet…</span>
     </header>
+  <section id="overheating-demo" data-role="seller" aria-label="Truck 72 overheating" hidden></section>
+    <section id="freight-agreement" data-role="seller" aria-label="Freight escrow">
+    <h2>Freight escrow</h2><p>Loading the temperature agreement…</p>
+  </section>
     <div class="desk-top-grid">
       <section class="live-request" aria-labelledby="live-request-heading">
         <h2 id="live-request-heading">Pi sensor collection</h2>
@@ -73,6 +69,7 @@
       </div>
       <ol id="live-steps" aria-label="Request steps in chronological order"></ol>
     </details>
+    <span id="memo-display" aria-hidden="true"></span>
     <section id="fleet-memos" aria-label="Solana wallet messages"></section>
   </section>
 </main>

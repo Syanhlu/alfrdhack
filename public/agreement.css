@@ -1,0 +1,55 @@
+#freight-agreement {--agreement-accent:#30583c;--agreement-soft:#ecf3e6;color:var(--ink,#1b3126);background:#fff;border:1px solid #bccbbf;border-top:3px solid var(--agreement-accent);border-radius:8px;margin:0 0 20px;scroll-margin-top:12px;overflow:hidden;}
+#freight-agreement [hidden] {display:none!important;}
+#freight-agreement[data-status=monitoring] {--agreement-accent:#896115;--agreement-soft:#fff2cf;}
+#freight-agreement[data-status=held] {--agreement-accent:#923d2a;--agreement-soft:#fcebe3;}
+#freight-agreement[data-status=released] {--agreement-accent:#26633e;--agreement-soft:#e4f2df;}
+#freight-agreement .agreement-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 19px;border-bottom:1px solid #d8e1d5;background:#f1f5ed;}
+#freight-agreement h2,#freight-agreement h3,#freight-agreement p,#freight-agreement dl,#freight-agreement dd {margin:0;}
+#freight-agreement h2 {font-size:21px;line-height:1.18;letter-spacing:-.04em;}
+#freight-agreement .agreement-heading p {font-size:12px;color:#4a6250;margin-top:3px;}
+#agreement-status {font:600 12px/1.45 ui-monospace,monospace;color:var(--agreement-accent);border:1px solid currentColor;border-radius:4px;padding:3px 7px;text-align:center;}
+.agreement-body {display:grid;grid-template-columns:minmax(0,1fr) minmax(175px,230px);gap:25px;padding:16px 19px;}
+#freight-agreement h3 {font-size:clamp(18px,2.2vw,24px);letter-spacing:-.04em;line-height:1.14;}
+#freight-agreement #agreement-description {margin-top:7px;color:#3e5748;font-size:14px;line-height:1.5;max-width:77ch;}
+#agreement-controls,.dock-actions {display:flex;gap:9px 14px;flex-wrap:wrap;align-items:end;margin-top:12px;}
+#freight-agreement a:not(.btn) {color:#25543a;text-decoration:underline;text-underline-offset:2px;font-size:13px;}
+#agreement-controls>a:not(.btn) {align-self:center;}
+#freight-agreement .btn {font-size:13px;min-height:36px;}
+#scenario-choice {display:grid;gap:3px;line-height:1.4;font-size:12px;font-weight:600;}
+#scenario-choice select {border:1px solid #8ba18c;border-radius:4px;min-height:36px;padding:5px 8px;color:#294a35;background:#fff;font:inherit;}
+.agreement-balances {min-width:0;background:var(--agreement-soft);border-radius:5px;padding:12px 14px;align-self:start;}
+.agreement-balances>span,.agreement-balances dt {font-size:12px;color:#3e5748;}
+.agreement-balances>strong {display:block;color:var(--agreement-accent);font:680 26px/1.1 ui-monospace,monospace;margin:4px 0 8px;}
+.agreement-balances small {font:500 12px/1.4 ui-monospace,monospace;}
+.escrow-contract-link {display:inline-block;font-size:13px;font-weight:600;color:#25543a;text-decoration:underline;text-underline-offset:3px;}
+.agreement-balances .escrow-contract-link {margin-bottom:6px;grid-column:1;}
+.agreement-balances dl {font-size:13px;}
+.agreement-balances dl>div {display:flex;justify-content:space-between;gap:10px;}
+.agreement-balances dd {font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;}
+#agreement-trace {border-top:1px solid #e2e8df;padding:10px 19px;}
+#agreement-trace ol {padding:0;margin:0;list-style:none;display:flex;justify-content:space-between;gap:8px;}
+#agreement-trace li {font-size:12px;font-weight:600;color:#626d65;}
+#agreement-trace li[data-done=true] {color:var(--agreement-accent);}
+#agreement-trace progress {margin:6px 0;width:100%;height:6px;display:block;accent-color:var(--agreement-accent);}
+.agreement-meta {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:11px/1.4 ui-monospace,monospace;color:#4a6250;}
+#freight-agreement #agreement-notice {margin:8px 0 0;color:#82501e;font-size:13px;}
+#agreement-devnet {border-top:1px solid #dce4d8;padding:9px 19px;background:#fbfcf8;}
+#agreement-devnet summary {cursor:pointer;font-size:13px;color:#355c41;font-weight:600;}
+.agreement-chain {padding:8px 0 4px;font-size:13px;line-height:1.5;}
+#freight-agreement .dock-status {margin-top:6px;font-weight:600;}
+.dock-proof {margin-top:8px;}
+.dock-proof code,.dock-proof a {display:block;overflow-wrap:anywhere;margin-top:6px;}
+@media(max-width:620px){
+  #freight-agreement .agreement-heading {gap:8px;padding:12px 14px;align-items:start;}
+  #agreement-status {font-size:10px;}
+  .agreement-body {grid-template-columns:1fr;gap:12px;padding:13px 14px;}
+  .agreement-balances {display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:3px 14px;}
+  .agreement-balances>strong {grid-row:2;margin:0;font-size:20px;}
+  .agreement-balances dl {grid-column:2;grid-row:1/3;}
+  #agreement-trace,#agreement-devnet {padding:9px 14px;}
+}
+
+#agreement-proof {margin-top:9px;font-size:13px;}
+#agreement-proof summary {font-weight:600;cursor:pointer;color:#345b40;}
+#freight-agreement #agreement-proof p {margin:6px 0;color:#4a6250;}
+#agreement-proof code {display:block;overflow-wrap:anywhere;font-size:12px;}

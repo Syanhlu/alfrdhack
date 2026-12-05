@@ -1,7 +1,6 @@
-import { requireSeller } from '../lib/seller-session.mjs';
 import { piOrigin } from '../lib/pi-origin.mjs';
 import { randomUUID } from 'node:crypto';
-import { fleetRequestMessage, verifyCarrierResponse } from '../carrier/protocol.mjs';
+import { truckRequest, verifyCarrierResponse } from '../carrier/protocol.mjs';
 import { getReceipt, payer, piCarrierWallet, piJourneyId, price } from '../lib/payments.mjs';
 import { chainProof } from '../lib/chain-proof.mjs';
 import { readPiStream, matchesSignedProgress } from '../lib/pi-stream.mjs';
@@ -29,7 +28,6 @@ export function summarizeReadings(rows) {
 }
 
 export default async function liveFleet(req, res) {
-  if (!requireSeller(req,res)) return;
   const gatewayStart = performance.now();
   res.setHeader('Cache-Control', 'no-store, no-transform');
   let recipient;
@@ -77,10 +75,7 @@ export default async function liveFleet(req, res) {
   const detailed = accept !== 'application/x-ndjson' || traceVersion === '2' || traceVersion === '3';
   const positions = traceVersion === '3' || (!traceVersion && detailed);
   const tripIds = input.view === 'journey' ? ['TRK-072'] : positions ? fleetRoutes.map(route => route.id) : ['TRK-071','TRK-072'];
-  const message = input.view === 'fleet'
-    ? (positions ? fleetRequestMessage
-      : 'Read the latest trailer temperature and door state for TRK-071 and TRK-072.')
-    : 'Read TRK-072 temperature, door state' + (positions ? ', GPS position' : '') + ' and the past 40 seconds of readings. Pass reference: ' + accessReference;
+  const message = truckRequest(tripIds);
   const request = {requestId, requestedAt, view:input.view, tripIds, message};
   if (positions) request.positions = true;
   res.statusCode = 200;

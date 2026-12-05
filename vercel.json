@@ -2,5 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
+  "redirects": [
+    {"source":"/dock.html","destination":"/#overheating","permanent":false},
+    {"source":"/dock","destination":"/#overheating","permanent":false}
+  ],
   "rewrites": [{"source":"/seller","destination":"/seller.html"}]
 }

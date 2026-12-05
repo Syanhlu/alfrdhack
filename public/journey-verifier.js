@@ -58,7 +58,7 @@ export function mountJourneyVerifier(host) {
     });
     checks = document.createElement('section'); checks.className = 'proof-audit'; checks.hidden = true;
     checks.append(title('h4', 'Delivery record'), title('p', 'Compare the carrier’s received file with its published fingerprints. You can edit a local copy to see which group changes.'));
-    edit = button('proof-edit', 'Change one reading in a demo copy', () => {
+    edit = button('proof-edit', 'Change one reading in a local copy', () => {
       if (editedCopy) {
         editedCopy = undefined;
         verdict = 'Original readings restored.';
@@ -162,7 +162,7 @@ export function mountJourneyVerifier(host) {
   }
 
   function paintCheck() {
-    edit.textContent = editedCopy ? 'Restore original readings' : 'Change one reading in a demo copy';
+    edit.textContent = editedCopy ? 'Restore original readings' : 'Change one reading in a local copy';
     edit.disabled = verify.disabled = checking;
     message.textContent = verdict;
   }

@@ -20,6 +20,12 @@ Settlement (instruction 1) reads that stored account, validates its address, own
 
 The demo replays a past arrival. A physical deployment needs its own authenticated arrival event and sensor history.
 
+## Seller and buyer walkthrough
+
+The Raspberry Pi runs the same compiled escrow program in LiteSVM for the website walkthrough. **Create agreement** on the seller screen proposes the freight terms. The buyer approves the local 1.00 USDC demo deposit once. The signed Pi state flags a breach during the journey, while the full amount is already in escrow. At the end of the window the adapter publishes the verified Pi report to the local ledger, then submits a separate transaction that reads that account and releases the token to the carrier or retains it for dispute.
+
+The Pi persists each demonstration agreement and its signed outcome. The adapter reconstructs its ephemeral Solana ledger from that agreement for each transition, runs actual SPL token transfers and checks the vault and recipient balances. The local ledger has no public Explorer account or payment and needs no funded wallet. The separate, explicitly approved devnet controls below use the public network.
+
 ## Build and run locally
 
 From the repository root, with Solana's cargo-build-sbf and Node installed:
@@ -30,7 +36,7 @@ cargo build-sbf --arch v0 --manifest-path programs/dock/Cargo.toml --sbf-out-dir
 npm run test:dock
 ```
 
-The test runs the compiled program, token program, Ed25519 verification, deposits and withdrawals in LiteSVM. It uses ephemeral wallets. Set `DOCK_SBF` to test an already built program. Run `npm test` for the existing application suite.
+The tests load the deployed demo binary from `programs/dock/cold_relay_dock.so` by default. Set `DOCK_SBF=target/deploy/cold_relay_dock.so` for the instruction-level test after rebuilding the Rust program. Copy a verified build to `programs/dock/cold_relay_dock.so` when updating the Pi runtime. The tests run the compiled program, token program, Ed25519 verification, deposits and withdrawals in LiteSVM with ephemeral wallets. Run `npm test` for the existing application suite.
 
 ## Devnet dashboard configuration
 

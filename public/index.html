@@ -8,13 +8,19 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/receiving.css">
   <link rel="stylesheet" href="/buyer.css">
+  <link rel="stylesheet" href="/buyer-wallets.css">
   <script type="module" src="/buyer.js"></script>
+  <script type="module" src="/buyer-wallets.js"></script>
+  <link rel="stylesheet" href="/agreement.css">
+  <script type="module" src="/agreement.js"></script>
+  <link rel="stylesheet" href="/overheating-demo.css">
+  <script type="module" src="/overheating-demo.js"></script>
 </head>
 <body>
 <a class="skip-to-content" href="#main">Skip to arrivals</a>
 <header class="mast"><div class="wrap mast-inner">
   <a href="/" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
-  <nav class="mast-nav" aria-label="Workspaces"><a href="/" aria-current="page">Buyer desk</a><a href="/dock.html">Dock payout</a><a href="/seller">Seller console ↗</a></nav>
+  <nav class="mast-nav" aria-label="Workspaces"><a href="/" aria-current="page">Buyer desk</a><a href="/seller">Seller console</a></nav>
   <span class="network"><i></i>Solana devnet</span>
 </div></header>
 <main class="wrap" id="main" tabindex="-1">
@@ -22,6 +28,12 @@
     <div><h1>Strawberry arrivals</h1><p>See which deliveries need a call before they reach the loading bay.</p></div>
     <span id="buyer-sync" role="status">Connecting to the carrier…</span>
   </header>
+  <section id="overheating-demo" data-role="buyer" aria-label="Truck 72 overheating"></section>
+  <details id="shared-freight"><summary>Seller-created freight agreement</summary>
+  <section id="freight-agreement" data-role="buyer" aria-label="Freight escrow">
+    <h2>Freight escrow</h2><p>Loading the temperature agreement…</p>
+  </section>
+  </details>
   <div class="buyer-grid">
     <section class="journey-panel" aria-labelledby="journey-title">
       <div class="panel-top"><h2 id="journey-title">Incoming journeys</h2><span id="journey-total"></span></div>
@@ -43,6 +55,18 @@
         <button class="btn" type="button" id="review-pass">Review pass</button>
       </section>
   </div>
+  <section id="buyer-activity" aria-labelledby="buyer-activity-title">
+    <header class="activity-heading">
+      <div><h2 id="buyer-activity-title">Buyer agent activity</h2><p id="buyer-round-status" role="status">Connecting to the carrier…</p></div>
+      <div class="activity-clock"><span>Round trip</span><strong id="buyer-duration">—</strong></div>
+    </header>
+    <ol id="buyer-stages" aria-label="Carrier update progress"></ol>
+    <div class="activity-log-header"><h3>Recent activity</h3><span>UTC</span></div>
+    <p id="buyer-activity-empty">Waiting for the first completed update…</p>
+    <ol id="buyer-activity-log" aria-label="Recent buyer actions and carrier checks"></ol>
+  </section>
+  <span id="memo-display" aria-hidden="true"></span>
+    <section id="buyer-wallet-activity" aria-label="Wallet messages"></section>
   <footer>UK strawberry fleet · Virtual journeys</footer>
 </main>
 <dialog id="receiving-review" aria-labelledby="review-heading">

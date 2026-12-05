@@ -1,17 +1,15 @@
-import { requireSeller } from '../lib/seller-session.mjs';
 import { batchCount, monitoredTrips, signedBatch } from '../lib/batches.mjs';
 import { getReceipt } from '../lib/payments.mjs';
 import { signedReport, trips } from '../lib/telemetry.mjs';
 
 export default async function feed(req, res) {
-  if (!requireSeller(req,res)) return;
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ message: 'Use GET to request a signed trip report.' });
   }
   const trip = trips.find(({ id }) => id === req.query.tripId);
-  if (!trip) return res.status(404).json({ message: 'Unknown demo trip.' });
+  if (!trip) return res.status(404).json({ message: 'Unknown trip.' });
 
   const batch = req.query.batch;
   if (batch !== undefined && (!monitoredTrips.includes(trip.id) || typeof batch !== 'string'

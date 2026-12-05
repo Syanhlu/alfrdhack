@@ -4,7 +4,9 @@ import { from58, memoProgram, rpc, to58 } from './solana-rpc.mjs';
 
 const system = Buffer.alloc(32);
 const memoAccount = from58(memoProgram);
-const transferZero = Buffer.from([2,2,0,1,12,2,0,0,0,0,0,0,0,0,0,0,0]); // System transfer: signer -> recipient, 0 lamports.
+const transferZero = Buffer.from([2,2,0,1,12,2,0,0,0,0,0,0,0,0,0,0,0]); // System transfer: signer -> recipient.
+const transferOne = Buffer.from(transferZero);
+transferOne.writeBigUInt64LE(1n,9);
 const msgHeader = Buffer.from([1,0,2,4]); // signer, recipient, System, Memo
 const maxParts = 32;
 const maxMemoBytes = 400;
@@ -17,7 +19,9 @@ export function memoSigner(pkcs8) {
   return {key,address:to58(bytes)};
 }
 
-export async function prepareMemoBatch(signer, recipient, memos, request=requestDevnet) {
+export async function prepareMemoBatch(signer, recipient, memos, request=requestDevnet, transferLamports=1) {
+  if (transferLamports !== 1 && transferLamports !== 0) throw Error('Unexpected message transfer amount.');
+  const transfer = transferLamports === 1 ? transferOne : transferZero;
   const source = from58(signer.address), target = from58(recipient);
   if (source.length !== 32 || target.length !== 32 || source.equals(target) || target.equals(system) || target.equals(memoAccount)) {
     throw Error('Invalid devnet message wallet pair.');
@@ -32,11 +36,11 @@ export async function prepareMemoBatch(signer, recipient, memos, request=request
     // Legacy short-vector length: our ASCII payloads need at most two bytes.
     const len = data.length < 128 ? [data.length] : [(data.length & 127) | 128, data.length >> 7];
     const msg = Buffer.concat([msgHeader, source, target, system, memoAccount, blockhash,
-      Buffer.from([2]), transferZero, Buffer.from([3,0,...len]), data]);
+      Buffer.from([2]), transfer, Buffer.from([3,0,...len]), data]);
     const signature = sign(null, msg, signer.key);
     const wire = Buffer.concat([Buffer.from([1]),signature,msg]);
     if (wire.length > 1232) throw Error('Memo transaction exceeds the Solana packet limit.');
-    return {signature:to58(signature),wire:wire.toString('base64'),expiry:value.lastValidBlockHeight};
+    return {signature:to58(signature),wire:wire.toString('base64'),transferLamports,expiry:value.lastValidBlockHeight};
   });
 }
 
@@ -51,11 +55,14 @@ function readReceipt(tx, record) {
   const signatureEnd = 65, msgStart = signatureEnd;
   const systemStart = msgStart + msgHeader.length + 2 * 32;
   const instructions = systemStart + 3 * 32; // System key, Memo key, recent blockhash
-  const memoInstruction = instructions + 1 + transferZero.length;
+  const transferLamports = record.transferLamports ?? 0; // Existing journal records predate the one-lamport transfer.
+  if (transferLamports !== 0 && transferLamports !== 1) throw Error('Invalid recorded transfer.');
+  const expectedTransfer = transferLamports ? transferOne : transferZero;
+  const memoInstruction = instructions + 1 + expectedTransfer.length;
   if (bytes[0] !== 1 || to58(bytes.subarray(1,signatureEnd)) !== record.signature ||
       !bytes.subarray(msgStart,msgStart+4).equals(msgHeader) || !bytes.subarray(systemStart,systemStart+32).equals(system) ||
       !bytes.subarray(systemStart+32,systemStart+64).equals(memoAccount) || bytes[instructions] !== 2 ||
-      !bytes.subarray(instructions+1,memoInstruction).equals(transferZero) || bytes[memoInstruction] !== 3 || bytes[memoInstruction+1] !== 0) {
+      !bytes.subarray(instructions+1,memoInstruction).equals(expectedTransfer) || bytes[memoInstruction] !== 3 || bytes[memoInstruction+1] !== 0) {
     throw Error('Invalid devnet memo instructions.');
   }
   let i = memoInstruction + 2;
@@ -63,7 +70,7 @@ function readReceipt(tx, record) {
   if (length & 128) length = (length & 127) + (bytes[i++] << 7);
   const memo = bytes.subarray(i).toString('utf8');
   if (length > maxMemoBytes || length !== bytes.length - i || !validMemo(memo)) throw Error('Invalid on-chain memo text.');
-  return {signature:record.signature,slot:tx.slot,feeLamports:tx.meta.fee,memo};
+  return {signature:record.signature,slot:tx.slot,transferLamports,feeLamports:tx.meta.fee,memo};
 }
 
 let nextRpcAt = 0;
