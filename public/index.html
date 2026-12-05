@@ -8,7 +8,9 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/receiving.css">
   <link rel="stylesheet" href="/buyer.css">
+  <link rel="stylesheet" href="/buyer-wallets.css">
   <script type="module" src="/buyer.js"></script>
+  <script type="module" src="/buyer-wallets.js"></script>
 </head>
 <body>
 <a class="skip-to-content" href="#main">Skip to arrivals</a>
@@ -43,6 +45,17 @@
         <button class="btn" type="button" id="review-pass">Review pass</button>
       </section>
   </div>
+  <section id="buyer-activity" aria-labelledby="buyer-activity-title">
+    <header class="activity-heading">
+      <div><h2 id="buyer-activity-title">Buyer agent activity</h2><p id="buyer-round-status" role="status">Connecting to the carrier…</p></div>
+      <div class="activity-clock"><span>Round trip</span><strong id="buyer-duration">—</strong></div>
+    </header>
+    <ol id="buyer-stages" aria-label="Carrier update progress"></ol>
+    <div class="activity-log-header"><h3>Recent activity</h3><span>UTC</span></div>
+    <p id="buyer-activity-empty">Waiting for the first completed update…</p>
+    <ol id="buyer-activity-log" aria-label="Recent buyer actions and carrier checks"></ol>
+  </section>
+  <section id="buyer-wallet-activity" aria-label="Wallet messages"></section>
   <footer>UK strawberry fleet · Virtual journeys</footer>
 </main>
 <dialog id="receiving-review" aria-labelledby="review-heading">
