@@ -45,7 +45,8 @@ Use Node 24 for the Vercel app. Run `npm test` for its offline tests. For the co
 | `PI_CARRIER_WALLET` | New active SDP carrier wallet’s public address. Configure the same address on the Pi. |
 | `STRAWBERRY_ORIGIN` | HTTPS origin of the Pi ingress. |
 | `STRAWBERRY_TOKEN` | Random bearer secret of at least 32 characters for Vercel-to-Pi requests. |
-| `SELLER_PASSWORD` | Separate random operator password of at least 32 characters. Configure server-side on Vercel or in the local development environment. Changing it invalidates existing seller sessions. |
+| `SELLER_PASSWORD` | Operator password for the seller console. Changing it invalidates existing seller sessions. |
+| `SELLER_SESSION_KEY` | Independent random secret of at least 32 characters for signing seller sessions. Configure it server-side on Vercel or in the local environment. |
 | `STRAWBERRY_PUBLIC_KEY` | Pi report-signing public key in base64 SPKI DER. The private key stays on the Pi. |
 | `TRIP_SIGNING_KEY` | Archived demo carrier Ed25519 private key in base64 PKCS8 DER. The matching SPKI public key is pinned in `public/carrier-key.js`. Update the pin if you supply your own signer. |
 

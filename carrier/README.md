@@ -21,7 +21,7 @@ Install `carrier/dock.mjs`, `carrier/history.mjs`, `carrier/server.mjs`, `carrie
 
 Install `cold-relay-strawberry.service` in `/etc/systemd/system/`. Run `systemctl daemon-reload` and `systemctl enable --now cold-relay-strawberry`. The process listens on `127.0.0.1`. The HTTPS ingress on the Pi should forward to that loopback port. Check it locally with `curl -fsS http://127.0.0.1:18765/health`. Keep the report signing key on the Pi. Give Vercel the matching base64 SPKI public key. Wallet creation and settlement use the fleet backend’s separate Solana credentials.
 
-Configure a separate random `SELLER_PASSWORD` of at least 32 characters on the Vercel backend, or in the local environment running `vercel dev`. An operator uses this password at `/seller` to get a secure HTTP-only seller session. The browser never receives the Pi bearer token. When migrating from public telemetry, rotate `STRAWBERRY_TOKEN` on the Pi and on the protected Vercel deployment and restart the service. Older deployments that still use the previous token will lose access.
+Configure `SELLER_PASSWORD` and an independent random `SELLER_SESSION_KEY` of at least 32 characters on the Vercel backend or in the local environment running `vercel dev`. An operator uses this password at `/seller` to get a secure HTTP-only seller session. The browser never receives the Pi bearer token. When migrating from public telemetry, rotate `STRAWBERRY_TOKEN` on the Pi and on the protected Vercel deployment and restart the service. Older deployments that still use the previous token will lose access.
 
 ## Request and log
 

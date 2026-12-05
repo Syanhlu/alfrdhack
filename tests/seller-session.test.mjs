@@ -30,6 +30,17 @@ test('seller sign-in checks origin and secret, issues a scoped expiring cookie, 
   assert.equal(isSeller({headers:{cookie:cookie.replace('=','=0')}}),false);
   assert.equal(isSeller({headers:{cookie:sellerCookie(Date.now()-9*3600000).split(';')[0]}}),false);
   assert.match(attempt('DELETE',null,undefined,cookie).headers['Set-Cookie'],/Max-Age=0/);
+  process.env.SELLER_PASSWORD = 'new-demo-pass';
+  assert.equal(isSeller({headers:{cookie}}),false);
+  assert.equal(attempt('POST',pass).code,401);
+  process.env.SELLER_PASSWORD = pass;
+  for (const key of [undefined,'short']) {
+    if (key === undefined) delete process.env.SELLER_SESSION_KEY;
+    else process.env.SELLER_SESSION_KEY = key;
+    assert.equal(isSeller({headers:{cookie}}),false);
+    assert.equal(attempt('POST',pass).code,401);
+  }
+  process.env.SELLER_SESSION_KEY = 'restored-independent-test-signing-key';
   delete process.env.SELLER_PASSWORD;
   assert.equal(isSeller({headers:{cookie}}),false);
   assert.equal(attempt('POST',pass).code,401);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {openFleetHistory,verifiedHistory} from '../carrier/history.mjs';
 import historyApi from '../api/fleet-history.mjs';
-import { sellerCookie } from '../lib/seller-session.mjs';
+import { sellerHeaders } from './seller-fixture.mjs';
 
 test('Pi collects a rolling ten-minute history, marks startup reconstruction and preserves missed buckets', t=>{
   let now=Date.UTC(2026,11,5,12,0,0);
@@ -30,7 +30,7 @@ test('only a seller can read verified fleet history, including the seller’s ow
   const envelope={payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
   assert.equal(verifiedHistory(envelope,pin),payload);
   assert.throws(()=>verifiedHistory(envelope,pin,Date.now()+60000));
-  const vars={STRAWBERRY_TOKEN:'x'.repeat(32),STRAWBERRY_ORIGIN:'https://carrier.test',STRAWBERRY_PUBLIC_KEY:pin,SELLER_PASSWORD:'s'.repeat(40)};
+  const vars={STRAWBERRY_TOKEN:'x'.repeat(32),STRAWBERRY_ORIGIN:'https://carrier.test',STRAWBERRY_PUBLIC_KEY:pin};
   for(const [k,v] of Object.entries(vars)){
     const old=process.env[k];process.env[k]=v;t.after(()=>{if(old===undefined)delete process.env[k];else process.env[k]=old;});
   }
@@ -41,7 +41,7 @@ test('only a seller can read verified fleet history, including the seller’s ow
   const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;}};
   await historyApi({method:'GET',headers:{}},res);
   assert.equal(res.code,401);assert.equal(res.data.trucks,undefined);
-  const request={method:'GET',headers:{cookie:sellerCookie().split(';')[0]}};
+  const request={method:'GET',headers:sellerHeaders(t)};
   await historyApi(request,res);
   assert.equal(res.code,200);assert.equal(res.data.trucks.length,50);assert.deepEqual(res.data.restrictedTrips,[]);
   payload.trucks[0].readings[0].temp=99;
