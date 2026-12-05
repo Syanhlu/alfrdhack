@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createCarrierServer } from '../carrier/server.mjs';
 import { verifyCarrierResponse, validRequest } from '../carrier/protocol.mjs';
 import { readSensor } from '../carrier/sensor.mjs';
+import { fleetRoutes, positionAt } from '../public/fleet-routes.mjs';
 
 const token = 'test-only-carrier-token'.repeat(2);
 const settlementWallet = 'ASmPZd6aypgJXjvjisr75w1btmKGbbZLZrG9L2hYKZTN';
@@ -72,6 +73,39 @@ test('stale requests, duplicate trucks, unknown sensors and attempts to request 
     {view:'journey',tripIds:['TRK-071']},{requestedAt:'2020-01-01T00:00:00.000Z'},{requestId:'x'}]) {
     assert.equal(validRequest({...req,...patch}),false);
   }
+});
+
+test('a full Pi sweep polls ten radios at a time and signs all fifty sampled positions', async t => {
+  const stateDir=mkdtempSync(join(tmpdir(),'strawberry-fleet-'));
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}));
+  let active=0, peak=0;
+  const server=createCarrierServer({token,signingKey,settlementWallet,stateDir,async waitForSensor(){
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+  }});
+  const ids=fleetRoutes.map(route=>route.id);
+  assert.equal(ids.length,50);
+  const request={...makeRequest('fleet',ids),message:'Poll all trucks and their simulated GPS',positions:true};
+  const frames=[];
+  await new Promise(resolve=>{
+    const req=Readable.from([Buffer.from(JSON.stringify(request))]);
+    Object.assign(req,{method:'POST',url:'/v1/fleet/read-stream',headers:{authorization:'Bearer '+token,'content-type':'application/json'}});
+    server.emit('request',req,{writeHead(code){assert.equal(code,200);},write(line){frames.push(JSON.parse(line));},end:resolve});
+  });
+  assert.equal(peak,10); assert.equal(active,0);
+  assert.equal(frames.filter(frame=>frame.type==='sensor-read').length,50);
+  const envelope=frames.at(-1).envelope;
+  const payload=verifyCarrierResponse(envelope,request,pinned);
+  assert.deepEqual(payload.readings.map(row=>row.tripId),ids);
+  for (const [i,row] of payload.readings.entries()) {
+    const {lat,lon}=positionAt(fleetRoutes[i],Date.parse(row.at));
+    assert.deepEqual(row.position,{lat,lon});
+  }
+  const malformed=structuredClone(envelope);
+  malformed.payload.readings[49].position.lat=100;
+  malformed.signature=sign(null,Buffer.from(JSON.stringify(malformed.payload)),keys.privateKey).toString('base64');
+  assert.throws(()=>verifyCarrierResponse(malformed,request,pinned),/readings/);
 });
 
 test('Pi streams each simulated poll before completing it; retries share the signed result', async t => {

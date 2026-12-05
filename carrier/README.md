@@ -1,10 +1,10 @@
 # Strawberry carrier on the Raspberry Pi
 
-The Pi reads two local simulated trailer sensors when a request arrives. TRK-071 cycles through a door opening and cooling. TRK-072 warms with the door closed. A minute of wall-clock time runs one simulated cycle. The paid TRK-072 journey view adds five readings ending at the current observation. It reconstructs the preceding 40 seconds with that same deterministic simulator. The separate delivery replay in the receiving desk uses its archived readings and devnet receipts.
+The Pi reads 50 local simulated trailer sensors (TRK-071 through TRK-120) when a request arrives. TRK-071 cycles through a door opening and cooling. TRK-072 warms with the door closed. A minute of wall-clock time runs one simulated cycle. The paid TRK-072 journey view adds five readings ending at the current observation. It reconstructs the preceding 40 seconds with that same deterministic simulator. The separate delivery replay in the receiving desk uses its archived readings and devnet receipts.
 
 ## Service
 
-Install the four files `carrier/server.mjs`, `carrier/protocol.mjs`, `carrier/sensor.mjs`, and `carrier/log.mjs` under `/opt/cold-relay/carrier`. The unit uses Node 18 or newer from `/usr/bin/node`. Configure these in `/etc/cold-relay/strawberry.env` with owner root and mode 0600.
+Install `carrier/server.mjs`, `carrier/protocol.mjs`, `carrier/sensor.mjs`, and `carrier/log.mjs` under `/opt/cold-relay/carrier` and `public/fleet-routes.mjs` under `/opt/cold-relay/public`. The unit uses Node 18 or newer from `/usr/bin/node`. Configure these in `/etc/cold-relay/strawberry.env` with owner root and mode 0600.
 
 | Setting | Value |
 | --- | --- |
@@ -17,9 +17,11 @@ Install `cold-relay-strawberry.service` in `/etc/systemd/system/`. Run `systemct
 
 ## Request and log
 
-The gateway POSTs to `/v1/fleet/read` using a bearer token and JSON containing a fresh UUIDv4 `requestId`, ISO UTC `requestedAt`, `view`, and `tripIds`. A `fleet` request accepts either or both truck IDs. A `journey` request accepts only TRK-072. The Vercel backend checks paid access before asking for journey data. The Pi signs the JSON payload with Ed25519, binding the request, carrier wallet, simulated readings and recorded pipeline event times. An identical request can be retried in the 90-second validity window and returns the same signed result while the process remains running.
+The gateway POSTs to `/v1/fleet/read` using a bearer token and JSON containing a fresh UUIDv4 `requestId`, ISO UTC `requestedAt`, `view`, and `tripIds`. A `fleet` request accepts up to 50 distinct fleet truck IDs. A `journey` request accepts only TRK-072. The Vercel backend checks paid access before asking for journey data. The Pi signs the JSON payload with Ed25519, binding the request, carrier wallet, simulated readings and recorded pipeline event times. An identical request can be retried in the 90-second validity window and returns the same signed result while the process remains running.
 
-The live desk uses `POST /v1/fleet/read-stream` with the same fields and a printable `message` of up to 256 characters. The Pi streams a receipt, the start and finish of each truck's sensor poll, then its signed envelope. It contacts `probe-071` and `probe-072` in fleet order. The simulator waits a jittered 350–650 ms for the first probe and 550–900 ms for the second. These chosen delays model a wireless round trip for the demo. The signed durations measure elapsed time with the Pi’s monotonic clock. History samples are reconstructed together after a single poll of truck 72. Progress stays provisional until the gateway verifies the signature. Simultaneous retries with an identical request ID share the original poll.
+The live desk uses `POST /v1/fleet/read-stream` with the same fields and a printable `message` of up to 256 characters. The Pi streams a receipt, the start and finish of each truck's sensor poll, then its signed envelope. For the 50-truck snapshot, the Pi contacts up to ten probes at once. Each waits a variable time to simulate a wireless round trip. Each signed sample includes the trailer’s simulated coordinates at the time of that reply. The signed durations measure elapsed time with the Pi’s monotonic clock. History samples are reconstructed together after a single poll of truck 72. Progress stays provisional until the gateway verifies the signature. Simultaneous retries with an identical request ID share the original poll.
+
+The web dashboard requests `application/x-ndjson; version=3` from the gateway. The gateway sets `positions: true` in its Pi request, which binds the coordinates to the signed response. Older web clients using version 2 or unversioned NDJSON retain their two-truck snapshot.
 
 After verifying the pinned key and interpreting the readings, the gateway POSTs `{requestId, signature, summary}` to `/v1/fleet/log` using the same token. A matching issued response is required. The Pi returns `{requestId, loggedAt}` after flushing one agent log entry to disk. An identical recent log retry returns its original receipt, including after a restart. Service state is stored in `/var/lib/cold-relay-strawberry/agent.jsonl`, rotated at 2 MiB with one previous file. The systemd unit creates this directory for its private service user.
 

@@ -5,7 +5,8 @@ import liveFleet from '../api/live-fleet.mjs';
 import { payer, carrier, mint, piJourneyId } from '../lib/payments.mjs';
 import { signPayload } from '../lib/telemetry.mjs';
 import { readSensor } from '../carrier/sensor.mjs';
-import { sensorIdFor, sensorMessage } from '../carrier/protocol.mjs';
+import { sensorIdFor, sensorMessageFor } from '../carrier/protocol.mjs';
+import { fleetRoutes } from '../public/fleet-routes.mjs';
 
 const piWallet = '2'.repeat(44);
 const token = 'gateway-test-token'.repeat(2);
@@ -16,13 +17,17 @@ const buyer = { id:'cwlt_demo', walletId:'privy_eb6tq0s42a31i2xh07lqczqy', publi
 const passSignature = '2'.repeat(88);
 const expectedSteps = ['fleet-selected','sent','received','sensors-read','response-ready','verified','logged'];
 
-function traceSteps(view,legacy=false) {
+function traceSteps(view,version=2) {
+  if (view === 'fleet' && version === 3) {
+    const batch = [...Array(10).fill('sensor-request'),...Array(10).fill('sensor-reply')];
+    return [...expectedSteps.slice(0,3),...Array(5).fill(batch).flat(),...expectedSteps.slice(3)];
+  }
   const ids = view === 'journey' ? ['TRK-072'] : ['TRK-071','TRK-072'];
   const sensorSteps = ids.flatMap(()=>['sensor-request','sensor-reply']);
-  return legacy ? expectedSteps : [...expectedSteps.slice(0,3),...sensorSteps,...expectedSteps.slice(3)];
+  return version === 1 ? expectedSteps : [...expectedSteps.slice(0,3),...sensorSteps,...expectedSteps.slice(3)];
 }
 
-async function exercise(t, view, failure, legacy=false) {
+async function exercise(t, view, failure, version=2) {
   const settings = { STRAWBERRY_ORIGIN:'https://pi.example.test', STRAWBERRY_TOKEN:token,
     STRAWBERRY_PUBLIC_KEY:publicKey, PI_CARRIER_WALLET:piWallet, SDP_API_KEY:'test-only' };
   for (const [name,value] of Object.entries(settings)) {
@@ -66,27 +71,30 @@ async function exercise(t, view, failure, legacy=false) {
       issuedRequest = body;
       const {requestId} = body;
       const start = Date.now(), iso = ms => new Date(ms).toISOString();
+      const batchSize = body.tripIds.length > 2 ? 10 : 1;
       const sensorCalls = body.tripIds.map((tripId,i)=>({
-        tripId, sensorId:sensorIdFor(tripId), message:sensorMessage,
-        startedAt:iso(start+500*i), finishedAt:iso(start+500*(i+1)), durationMs:500,
+        tripId, sensorId:sensorIdFor(tripId), message:sensorMessageFor(body),
+        startedAt:iso(start+500*Math.floor(i/batchSize)), finishedAt:iso(start+500*(Math.floor(i/batchSize)+1)), durationMs:500,
       }));
-      const finished = start + sensorCalls.length * 500;
+      const finished = Date.parse(sensorCalls.at(-1).finishedAt);
       const payload = {v:1,source:'strawberry-pi',simulated:true,...body,sensorCalls,
         settlementWallet:failure === 'wallet' ? carrier : piWallet,
-        events:[{step:'received',at:iso(start),durationMs:1},{step:'sensors-read',at:iso(finished),durationMs:500*sensorCalls.length},
+        events:[{step:'received',at:iso(start),durationMs:1},{step:'sensors-read',at:iso(finished),durationMs:finished-start},
           {step:'response-ready',at:iso(finished),durationMs:0}],
-        readings:sensorCalls.map(c=>readSensor(c.tripId,Date.parse(c.finishedAt)))};
+        readings:sensorCalls.map(c=>readSensor(c.tripId,Date.parse(c.finishedAt),body.positions))};
       if (view === 'journey') {
         payload.historyMode='simulated-reconstruction';
-        payload.history=[40,30,20,10,0].map(age=>readSensor('TRK-072',finished-age*1000));
+        payload.history=[40,30,20,10,0].map(age=>readSensor('TRK-072',finished-age*1000,body.positions));
       }
       signedEnvelope = {payload,...signPayload(payload,privateKey)};
       if (failure === 'tampered') payload.readings[0].temp++;
       const stream=[{type:'received',requestId,at:iso(start),durationMs:1}];
-      for(const c of sensorCalls) {
-        const id={requestId,tripId:c.tripId,sensorId:c.sensorId,message:c.message};
-        stream.push({type:'sensor-start',...id,at:c.startedAt},{type:'sensor-read',...id,at:c.finishedAt,durationMs:c.durationMs});
+      for (let offset=0; offset<sensorCalls.length; offset+=batchSize) {
+        const batch=sensorCalls.slice(offset,offset+batchSize);
+        for (const c of batch) stream.push({type:'sensor-start',requestId,tripId:c.tripId,sensorId:c.sensorId,message:c.message,at:c.startedAt});
+        for (const c of batch.reverse()) stream.push({type:'sensor-read',requestId,tripId:c.tripId,sensorId:c.sensorId,message:c.message,at:c.finishedAt,durationMs:c.durationMs});
       }
+      if (failure==='duplicate') stream.splice(2,0,stream[1]);
       if(failure==='timing') stream[2].durationMs++;
       if(failure==='order') [stream[1],stream[2]]=[stream[2],stream[1]];
       if(failure==='missing') stream.pop();
@@ -94,17 +102,31 @@ async function exercise(t, view, failure, legacy=false) {
       return new Response(stream.map(e=>JSON.stringify(e)).join('\n')+'\n',{headers:{'Content-Type':'application/x-ndjson'}});
     }
     assert.equal(parsed.pathname,'/v1/fleet/log');
-    assert.deepEqual(frames.map(frame=>frame.step),traceSteps(view,legacy).slice(0,-1));
+    assert.deepEqual(frames.map(frame=>frame.step),traceSteps(view,version).slice(0,-1));
     assert.equal(body.requestId,issuedRequest.requestId); assert.equal(body.signature,signedEnvelope.signature);
-    assert.match(body.summary,/TRK-072.*°C, door/);
+    if (issuedRequest.tripIds.length>2) assert.match(body.summary,/^50 trucks checked\./);
+    else assert.match(body.summary,/TRK-072.*°C, door/);
+    assert.ok(body.summary.length <= 512);
     return Response.json({requestId:failure === 'log' ? 'wrong' : body.requestId, loggedAt:new Date().toISOString()});
   });
-  await liveFleet({method:'POST',headers:{'content-type':'application/json',accept: legacy ? 'application/x-ndjson' : 'application/x-ndjson; version=2'},body:{view}},response);
+  await liveFleet({method:'POST',headers:{'content-type':'application/json',accept: version === 1 ? 'application/x-ndjson' : 'application/x-ndjson; version='+version},body:{view}},response);
   assert.ok(response.ended);
   return { calls, frames, headers, response, issuedRequest };
 }
 
 for (const view of ['fleet','journey']) {
+  test(view+' v3 returns signed simulated coordinates for every requested truck after logging',async t=>{
+    const {frames,issuedRequest}=await exercise(t,view,undefined,3);
+    const complete=frames.at(-1);
+    assert.equal(complete.type,'complete');
+    const expected=view==='fleet' ? fleetRoutes.map(route=>route.id) : ['TRK-072'];
+    assert.equal(expected.length,view==='fleet'?50:1);
+    assert.deepEqual(issuedRequest.tripIds,expected);
+    assert.deepEqual(complete.readings.map(row=>row.tripId),expected);
+    assert.ok(complete.readings.every(row=>Number.isFinite(row.position.lat) && Number.isFinite(row.position.lon)));
+    assert.deepEqual(frames.slice(0,-1).map(frame=>frame.step),traceSteps(view,3));
+    assert.deepEqual(new Set(frames.filter(row=>row.step==='sensor-reply').map(row=>row.tripId)),new Set(expected));
+  });
   test(view+' streams verified Pi events in order and completes only after the matching log receipt',async t => {
     const {calls,frames,headers,response,issuedRequest}=await exercise(t,view);
     assert.equal(response.statusCode,200); assert.match(headers['Content-Type'],/^application\/x-ndjson/);
@@ -137,7 +159,7 @@ for (const state of ['unpaid','pending']) {
     assert.deepEqual(calls,state === 'unpaid' ? ['/v1/wallets','/v1/payments/transfers'] : ['/v1/wallets','/v1/payments/transfers','/']);
   });
 }
-for (const failure of ['wallet','tampered','log','timing','order','missing']) {
+for (const failure of ['wallet','tampered','log','timing','order','missing','duplicate']) {
   test(failure+' prevents completion and prevents emission of unverified readings',async t=>{
     const {calls,frames}=await exercise(t,'fleet',failure);
     const logAttempted = failure === 'log';
@@ -150,7 +172,7 @@ for (const failure of ['wallet','tampered','log','timing','order','missing']) {
 }
 
 test('older fleet clients retain the original seven stages with the upgraded carrier',async t=>{
-  const {frames}=await exercise(t,'fleet',undefined,true);
+  const {frames}=await exercise(t,'fleet',undefined,1);
   assert.deepEqual(frames.filter(f=>f.type==='step').map(f=>f.step),expectedSteps);
   assert.equal(frames.at(-1).verified,true);
 });

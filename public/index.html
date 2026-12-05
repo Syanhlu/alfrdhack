@@ -10,7 +10,9 @@
   <link rel="stylesheet" href="/receiving.css">
   <link rel="stylesheet" href="/journey-verifier.css">
   <link rel="stylesheet" href="/live-fleet.css">
+  <link rel="stylesheet" href="/fleet-map.css">
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/fleet-map.js"></script>
 </head>
 <body>
 <a class="skip-to-content" href="#main">Skip to fleet request</a>
@@ -26,13 +28,14 @@
 <main id="main" class="wrap" tabindex="-1">
   <section id="live-fleet" aria-labelledby="live-title">
     <header class="live-heading">
-      <div><h1 id="live-title">Strawberry fleet</h1><p>Request fresh trailer readings from the carrier’s Raspberry Pi.</p></div>
+      <div><h1 id="live-title">Strawberry fleet</h1><p>Follow 50 refrigerated trucks across the UK and request fresh readings from the carrier’s Raspberry Pi.</p></div>
       <a href="#receiving-case">Open journey replay ↓</a>
     </header>
+    <section id="fleet-map" aria-label="UK fleet map"></section>
     <div class="live-grid">
       <section class="live-request" aria-labelledby="live-request-heading">
         <h2 id="live-request-heading">Fleet request</h2>
-        <p>Two simulated truck sensors report trailer temperature and door position when the agent asks.</p>
+        <p>Scan all 50 trucks for temperature, door position and location, or open truck 72’s recent history.</p>
         <div class="row-actions live-actions"><button class="btn primary" id="live-scan" type="button">Request fleet readings</button><button class="btn" id="live-monitor" type="button">Review truck 72 pass</button></div>
         <p id="live-state" role="status">Fleet snapshots are free. A 0.01 test-USDC pass adds truck 72’s last 40 seconds.</p>
         <details id="live-wallets" hidden><summary>Devnet wallets</summary><dl><dt>Wholesaler pays from</dt><dd id="live-payer"></dd><dt>Strawberry carrier receives at</dt><dd id="live-recipient"></dd></dl><a id="live-receipt" hidden>View journey payment ↗</a></details>

@@ -1,3 +1,6 @@
+import { fleetRoutes } from './fleet-routes.mjs';
+
+const fleetIds = fleetRoutes.map(route => route.id);
 const passId = 'PI-072';
 const stageInfo = {
   'fleet-selected':['Fleet selected','agent'],
@@ -25,13 +28,15 @@ export function liveCommand(input) {
 }
 
 function readingValid(row) {
-  return row && ['TRK-071','TRK-072'].includes(row.tripId) && Number.isFinite(row.temp)
-    && validTime(row.at) && ['open','closed'].includes(row.door);
+  return row && Number.isFinite(row.temp)
+    && validTime(row.at) && ['open','closed'].includes(row.door)
+    && Number.isFinite(row.position?.lat) && Math.abs(row.position.lat)<=90
+    && Number.isFinite(row.position?.lon) && Math.abs(row.position.lon)<=180;
 }
 
 export async function streamFleet(view, onStep, fetcher=fetch) {
   const response = await fetcher('/api/live-fleet', {
-    method:'POST', headers:{'Content-Type':'application/json',Accept:'application/x-ndjson; version=2'},
+    method:'POST', headers:{'Content-Type':'application/json',Accept:'application/x-ndjson; version=3'},
     body:JSON.stringify({view}), cache:'no-store', signal:AbortSignal.timeout(45000),
   });
   if (!response.ok) {
@@ -42,33 +47,47 @@ export async function streamFleet(view, onStep, fetcher=fetch) {
   const reader = response.body?.getReader();
   if (!reader) throw Error('The carrier returned an empty stream.');
   const decoder = new TextDecoder();
-  const ids = view === 'journey' ? ['TRK-072'] : ['TRK-071','TRK-072'];
-  const steps = [['fleet-selected'],['sent'],['received'],...ids.flatMap(id => [['sensor-request',id],['sensor-reply',id]]),
-    ['sensors-read'],['response-ready'],['verified'],['logged']];
+  const expected = new Set(view === 'journey' ? ['TRK-072'] : fleetIds);
+  const started = new Set(), replied = new Set();
+  const steps = ['fleet-selected','sent','received','sensors-read','response-ready','verified','logged'];
   let pending = '', requestId, next = 0, result;
   function accept(line) {
     if (!line.trim()) return;
+    if (line.length > 64000) throw Error('The carrier response exceeded the expected size.');
     const frame = JSON.parse(line);
     if (result || !frame || typeof frame.requestId !== 'string' || frame.requestId.length === 0 || frame.requestId.length > 96
         || (requestId && requestId !== frame.requestId)) throw Error('The events could not be matched to one fleet request.');
     requestId = frame.requestId;
     if (frame.type === 'error') throw Error(typeof frame.message === 'string' ? frame.message : 'The fleet request stopped.');
     if (frame.type === 'step') {
-      const expected = steps[next];
-      if (!expected || frame.step !== expected[0] || (expected[1] && frame.tripId !== expected[1])
-        || !validTime(frame.at) || !Number.isFinite(frame.durationMs) || frame.durationMs < 0) {
+      const {step,tripId} = frame;
+      if (!validTime(frame.at) || !Number.isFinite(frame.durationMs) || frame.durationMs < 0) {
         throw Error('The carrier workflow returned an invalid event sequence.');
       }
-      next++; onStep(frame); return;
+      if (step === 'sensor-request' || step === 'sensor-reply') {
+        const start = step === 'sensor-request';
+        if (steps[next] !== 'sensors-read' || !expected.has(tripId)
+            || (start ? started.has(tripId) : !started.has(tripId) || replied.has(tripId))) {
+          throw Error('The carrier workflow returned an invalid sensor sequence.');
+        }
+        (start ? started : replied).add(tripId);
+      } else {
+        if (step !== steps[next] || (step === 'sensors-read' && replied.size !== expected.size)) {
+          throw Error('The carrier workflow returned an invalid event sequence.');
+        }
+        next++;
+      }
+      onStep(frame); return;
     }
     if (frame.type !== 'complete' || next !== steps.length || frame.source !== 'strawberry-pi'
         || frame.verified !== true || frame.simulated !== true || !validTime(frame.loggedAt) || !moneyAddress(frame.settlementWallet)
-        || !Array.isArray(frame.readings) || frame.readings.length !== ids.length
-        || !frame.readings.every(readingValid) || !ids.every(id => frame.readings.some(row => row.tripId === id))) {
+        || !Array.isArray(frame.readings) || frame.readings.length !== expected.size
+        || !frame.readings.every(row => readingValid(row) && expected.has(row.tripId))
+        || new Set(frame.readings.map(row=>row.tripId)).size !== expected.size) {
       throw Error('The fleet response was incomplete or unverified.');
     }
     if (view === 'journey' && (frame.historyMode !== 'simulated-reconstruction' || !Array.isArray(frame.history) || !frame.history.length
-        || !frame.history.every(row => row.tripId === 'TRK-072' && readingValid(row)))) throw Error('The monitoring response has no valid truck history.');
+        || !frame.history.every(row => readingValid(row) && row.tripId === 'TRK-072'))) throw Error('The monitoring response has no valid truck history.');
     result = frame;
   }
   try {
@@ -107,6 +126,54 @@ function reviewPass(receipt) {
     dialog.addEventListener('close',()=>resolve(dialog.returnValue === 'approved'),{once:true});
     dialog.showModal(); el('review-cancel').focus();
   });
+}
+
+function fleetSweep(trace) {
+  const total=fleetIds.length, polls=new Map();
+  const row=trace.begin('sensor-polls','Pi polling truck sensors');
+  const details=text('details',''), summary=text('summary','Inspect individual sensor calls');
+  details.className='sensor-calls';
+  const calls=text('div',''); calls.className='sensor-call-list';
+  details.append(summary,calls);
+  const bar=text('progress',''); bar.max=total; bar.value=0;
+  bar.setAttribute('aria-label','Truck sensors that have replied');
+  row.desc.after(bar,details);
+
+  function poll(frame) {
+    if (frame.step==='sensor-request') {
+      const item=text('details',''); item.className='sensor-call'; item.dataset.trip=frame.tripId;
+      const head=text('summary',''), id=text('b',frame.tripId), time=text('span','Polling…');
+      head.append(id,time);
+      const request=text('p','Pi → '+frame.sensorId+' · '+clock(frame.at)+' UTC · '+ms(frame.durationMs));
+      request.dataset.stage='sensor-request';
+      const message=text('code',frame.message || ''); message.className='step-message';
+      item.append(head,request,message); calls.append(item);
+      polls.set(frame.tripId,{item,time});
+    } else {
+      const call=polls.get(frame.tripId);
+      const reply=text('p','Sensor → Pi · '+clock(frame.at)+' UTC · '+ms(frame.durationMs));
+      reply.dataset.stage='sensor-reply';
+      call.time.textContent=ms(frame.durationMs);
+      call.sample=text('code','Awaiting signed reading.'); call.sample.className='step-message';
+      call.item.append(reply,call.sample);
+      bar.value++;
+    }
+    const pending=polls.size-bar.value;
+    row.desc.textContent=bar.value+' of '+total+' replied · '+pending+' in progress';
+    return row.desc.textContent;
+  }
+  function signed(readings) {
+    for (const reading of readings) {
+      const call=polls.get(reading.tripId);
+      call.sample.textContent=JSON.stringify(reading);
+    }
+  }
+  function finish(frame) {
+    row.row.dataset.stage='sensors-read'; row.heading.textContent=stageInfo['sensors-read'][0];
+    row.desc.textContent=total+' of '+total+' sensors replied. Individual calls overlap.';
+    trace.finish(row,frame.durationMs,frame.at);
+  }
+  return {poll,signed,finish};
 }
 
 export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
@@ -236,12 +303,26 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
   }
   function renderResult(result) {
     const group = el('live-readings'); group.replaceChildren();
+    let list=group;
+    if (result.readings.length>1) {
+      const readings=result.readings;
+      const out=readings.filter(reading=>reading.temp>6 || reading.temp<0).length;
+      const summary=text('p',''); summary.className='live-result-summary';
+      summary.append(text('strong',readings.length+' trucks verified'),text('span',out+' outside the 0–6°C demo range'));
+      list=text('div',''); list.className='live-reading-list'; list.tabIndex=0;
+      list.setAttribute('role','region'); list.setAttribute('aria-label','All verified truck readings');
+      group.append(summary,list);
+    }
     for (const reading of result.readings) {
       const row = text('div',''); row.className = 'live-reading';
-      row.append(text('b',reading.tripId),text('strong',reading.temp.toFixed(1)+'°C'),
+      const link=text('a',reading.tripId); link.href='#fleet-map';
+      link.setAttribute('aria-label','Show '+reading.tripId+' on the fleet map');
+      link.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('fleet-select',{detail:reading.tripId})));
+      row.append(link,text('strong',reading.temp.toFixed(1)+'°C'),
         text('small', 'Door '+reading.door+' · '+clock(reading.at)+' UTC'));
-      group.append(row);
+      list.append(row);
     }
+    window.dispatchEvent(new CustomEvent('fleet-readings',{detail:result.readings}));
     if (result.history?.length) {
       const details = text('details',''); details.className = 'live-history';
       details.append(text('summary','Last 40 seconds · '+result.history.length+' reconstructed readings'));
@@ -249,18 +330,19 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
       for (const reading of result.history) list.append(text('li',clock(reading.at)+' UTC · '+reading.temp.toFixed(1)+'°C · door '+reading.door));
       details.append(list); group.append(details);
     }
-    const list = el('live-log'), row = text('li','');
+    const log = el('live-log'), row = text('li','');
     row.append(text('strong',clock(result.loggedAt)+' UTC · '),text('span',result.summary || result.readings.length+' verified readings logged.'),' ',text('small',result.requestId));
-    list.prepend(row); while(list.children.length>10) list.lastElementChild.remove();
-    list.parentElement.hidden=false;
+    log.prepend(row); while(log.children.length>10) log.lastElementChild.remove();
+    log.parentElement.hidden=false;
   }
   async function run(view, emit, command) {
     if (running) return {message:'A fleet request is already running.',liveFleet:true};
     running=true;
     const trace=makeTrace(view,command || (view==='fleet'?'Request fleet readings':'Open live truck 72 pass'));
-    let waiting, sent, gateway, failure;
+    let waiting, sent, gateway, failure, sweep;
     const sensorRows=new Map();
-    el('live-readings').replaceChildren(text('p','Awaiting this request’s signed readings…'));
+    const progress=text('p','Awaiting this request’s signed readings…');
+    el('live-readings').replaceChildren(progress);
     try {
       if (view === 'journey' && !await pass(emit,trace)) {
         el('live-readings').replaceChildren(text('p','The sensor request was cancelled.'));
@@ -282,12 +364,27 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
           }
           trace.finish(waiting); waiting=undefined;
         }
+        if (view==='fleet' && (frame.step==='sensor-request' || frame.step==='sensor-reply')) {
+          if (!sweep) {
+            sweep=fleetSweep(trace);
+            notify('The Pi is polling '+fleetIds.length+' truck sensors.');
+            emit({node:'carrier',phase:'start',label:'Polling '+fleetIds.length+' truck sensors',at:Date.parse(frame.at)});
+          }
+          progress.textContent=sweep.poll(frame);
+          return;
+        }
+        if (sweep && frame.step==='sensors-read') {
+          sweep.finish(frame);
+          emit({node,phase:'done',label,detail:frame.detail,at:Date.parse(frame.at)});
+          return;
+        }
         const row = frame.step==='sensor-reply' && waiting ? waiting :
           trace.begin(frame.step,title,frame.detail || '',frame.message || '',{tripId:frame.tripId});
         if (row===waiting) {
           row.heading.textContent=title; row.desc.textContent='Reply received. Awaiting signature verification.';
           row.msg.textContent=''; row.msg.hidden=true; waiting=undefined;
         }
+        if (view==='fleet' && frame.step==='fleet-selected') row.desc.textContent=fleetIds.length+' trucks selected · '+fleetIds[0]+' through '+fleetIds.at(-1)+'.';
         if (frame.sensorId) row.desc.textContent+=' Device '+frame.sensorId+'.';
         if (frame.step==='sensors-read') row.desc.textContent='Total Pi sensor sweep, including the individual calls above.';
         trace.finish(row,frame.durationMs,frame.at);
@@ -301,6 +398,7 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
         }
       });
       gateway=result.gatewayDurationMs;
+      sweep?.signed(result.readings);
       for (const reading of result.readings) {
         const row=sensorRows.get(reading.tripId);
         if (row) {

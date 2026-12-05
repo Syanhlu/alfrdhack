@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { createHash, createPrivateKey, createPublicKey, randomInt, sign, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { maxRequestAgeMs, sensorIdFor, sensorMessage, validRequest, validWalletAddress } from './protocol.mjs';
+import { maxRequestAgeMs, sensorIdFor, sensorMessageFor, validRequest, validWalletAddress } from './protocol.mjs';
 import { openAgentLog } from './log.mjs';
 import { readSensor } from './sensor.mjs';
 
@@ -25,30 +25,40 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
   const time = () => new Date(clock()).toISOString();
 
   async function acquire(entry, received, arrivalTick, publish) {
-    const {requestId, requestedAt, view, tripIds, message} = entry.request;
+    const {requestId, requestedAt, view, tripIds, message, positions} = entry.request;
+    const sensorMessage = sensorMessageFor(entry.request);
     const elapsed = from => Math.round(performance.now() - from);
     const event = (step, at, from) => message ? {step, at, durationMs:elapsed(from)} : {step, at};
     const events = [event('received', received, arrivalTick)];
     publish({type:'received', requestId, at:received, durationMs:events[0].durationMs});
     const readings = [], sensorCalls = [];
     const polling = performance.now();
-    for (const tripId of tripIds) {
+    async function poll(tripId, index) {
       const sensorId = sensorIdFor(tripId), startedAt = time(), started = performance.now();
       const requestFields = {requestId, tripId, sensorId, message:sensorMessage};
       publish({type:'sensor-start', ...requestFields, at:startedAt});
       await waitForSensor(tripId);
-      readings.push(sensor(tripId, clock()));
+      readings[index] = sensor(tripId, clock(), positions);
       const finishedAt = time(), durationMs = elapsed(started);
-      sensorCalls.push({tripId, sensorId, message:sensorMessage, startedAt, finishedAt, durationMs});
+      sensorCalls[index] = {tripId, sensorId, message:sensorMessage, startedAt, finishedAt, durationMs};
       publish({type:'sensor-read', ...requestFields, at:finishedAt, durationMs});
+    }
+    // Earlier two-truck clients expect serial progress. A fleet sweep polls ten radios at a time.
+    const batchSize = tripIds.length > 2 ? 10 : 1;
+    for (let offset = 0; offset < tripIds.length; offset += batchSize) {
+      const batch = tripIds.slice(offset, offset + batchSize);
+      const results = await Promise.allSettled(batch.map((id, i) => poll(id, offset + i)));
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
     }
     events.push(event('sensors-read', time(), polling));
     const prepare = performance.now();
     const payload = {v:1, source:'strawberry-pi', simulated:true, settlementWallet, view, requestId, requestedAt, tripIds, events, readings};
     if (message) Object.assign(payload, {message, sensorCalls});
+    if (positions) payload.positions = true;
     if (view === 'journey') {
       const current = readings[0], sampled = Date.parse(current.at);
-      const history = [40,30,20,10].map(seconds => sensor(current.tripId, sampled - seconds * 1000));
+      const history = [40,30,20,10].map(seconds => sensor(current.tripId, sampled - seconds * 1000, positions));
       history.push(current);
       Object.assign(payload,{historyMode:'simulated-reconstruction',history});
     }
@@ -91,7 +101,7 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     let entry = recent.get(requestId);
     if (entry) {
       const prior = entry.request;
-      if (prior.requestedAt !== requestedAt || prior.view !== view || prior.message !== message || JSON.stringify(prior.tripIds) !== JSON.stringify(tripIds)) {
+      if (prior.requestedAt !== requestedAt || prior.view !== view || prior.message !== message || prior.positions !== request.positions || JSON.stringify(prior.tripIds) !== JSON.stringify(tripIds)) {
         return reply(res, 409, {message:'Request ID already belongs to another request.'});
       }
     } else {

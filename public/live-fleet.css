@@ -16,7 +16,7 @@
 #live-state[data-state=error] { color:#963a20; }
 #live-readings { display:grid; gap:.42rem; margin-top:9px; }
 .live-reading { display:grid; grid-template-columns:1fr auto; gap:3px 12px; border-top:1px solid var(--desk-rule); padding:7px 0 0; }
-.live-reading b { font-size:1rem; } .live-reading strong { grid-row:span 2; font-size:1.45rem; font-variant-numeric:tabular-nums; }
+.live-reading a { font-size:1rem;font-weight:650;justify-self:start;text-underline-offset:3px; } .live-reading strong { grid-row:span 2; font-size:1.45rem; font-variant-numeric:tabular-nums; }
 .live-reading small { color:#4c6051; font-size:.8rem; }
 .live-trace { margin:20px 0 0; }
 #live-request-id { color:#516559; font-size:.74rem; font-family:ui-monospace,monospace; overflow-wrap:anywhere; min-width:0; }
@@ -71,3 +71,19 @@
 .live-history {margin:.4rem 0; font-size:.86rem;}
 .live-history summary {cursor:pointer; color:#275942;}
 .live-history ul {padding-inline-start:1.25rem; line-height:1.5;}
+
+.live-result-summary {display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;}
+.live-result-summary strong {color:#1b3929;}
+.live-result-summary span {font-size:.8rem;}
+.live-reading-list,.sensor-call-list {max-height:15rem;overflow:auto;scrollbar-gutter:stable;}
+.live-reading-list:focus-visible,.sensor-calls summary:focus-visible {outline:2px solid #27583c;outline-offset:2px;}
+.live-reading-list .live-reading {grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:4px 14px;padding:7px 3px;}
+.live-reading-list .live-reading a,.live-reading-list .live-reading strong {font-size:.88rem;grid-row:auto;}
+.live-reading-list .live-reading small {text-align:right;}
+#live-steps progress {display:block;accent-color:#356b4c;width:min(100%,25rem);height:.45rem;margin:5px 0;}
+.sensor-calls {margin-top:4px;min-width:0;font-size:.84rem;}
+.sensor-calls summary {cursor:pointer;color:#27583c;padding:3px 0;}
+.sensor-call-list {margin-top:5px;padding-right:5px;}
+.sensor-call {border-top:1px solid var(--desk-rule);padding-block:3px;}
+.sensor-call summary span {float:right;font-variant-numeric:tabular-nums;}
+.sensor-call p {margin:4px 0;color:#43594b;font-size:.79rem;}

@@ -1,12 +1,15 @@
 import { createPublicKey, verify } from 'node:crypto';
+import { fleetRoutes } from '../public/fleet-routes.mjs';
 
-const allowedTrips = new Set(['TRK-071', 'TRK-072']);
+const allowedTrips = new Set(fleetRoutes.map(route => route.id));
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const validWalletAddress = value => typeof value === 'string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value);
 const steps = ['received', 'sensors-read', 'response-ready'];
 export const maxRequestAgeMs = 90_000;
 const skewMs = 30_000;
-export const sensorMessage = 'Read trailer temperature and door state';
+export const sensorMessageFor = request => request.positions
+  ? 'Read trailer temperature, door state and simulated GPS position'
+  : 'Read trailer temperature and door state';
 export const sensorIdFor = tripId => 'probe-' + tripId.slice(4);
 const validDuration = value => Number.isInteger(value) && value >= 0 && value <= maxRequestAgeMs;
 
@@ -18,7 +21,8 @@ function timestamp(value) {
 export function validRequest(request, now = Date.now()) {
   if (!request || typeof request !== 'object') return false;
   const fields = Object.keys(request).sort().join(',');
-  if (fields !== 'requestId,requestedAt,tripIds,view' && fields !== 'message,requestId,requestedAt,tripIds,view') return false;
+  if (fields !== 'requestId,requestedAt,tripIds,view' && fields !== 'message,requestId,requestedAt,tripIds,view'
+      && !(fields === 'message,positions,requestId,requestedAt,tripIds,view' && request.positions === true)) return false;
   if ('message' in request && (typeof request.message !== 'string' || !request.message.trim() ||
       request.message.length > 256 || /[\u0000-\u001f\u007f]/.test(request.message))) return false;
   const { requestId, requestedAt, tripIds, view } = request;
@@ -34,7 +38,7 @@ export function verifyCarrierResponse(envelope, request, pinnedPublicKey, now = 
   const { payload, signature, publicKey } = envelope || {};
   if (!validRequest(request, now) || !payload || publicKey !== pinnedPublicKey || !pinnedPublicKey
     || payload.v !== 1 || payload.source !== 'strawberry-pi' || payload.simulated !== true
-    || payload.view !== request.view || !validWalletAddress(payload.settlementWallet)
+    || payload.view !== request.view || payload.positions !== request.positions || !validWalletAddress(payload.settlementWallet)
     || payload.requestId !== request.requestId || payload.requestedAt !== request.requestedAt || payload.message !== request.message
     || JSON.stringify(payload.tripIds) !== JSON.stringify(request.tripIds)
     || typeof signature !== 'string' || !/^[A-Za-z0-9+/]{86}==$/.test(signature)) throw Error('Mismatched Pi response');
@@ -54,19 +58,19 @@ export function verifyCarrierResponse(envelope, request, pinnedPublicKey, now = 
   if (!Array.isArray(readings) || readings.length !== request.tripIds.length || !readings.every((s, i) => {
     const at = timestamp(s?.at);
     return s?.tripId === request.tripIds[i] && at >= timestamp(events[0].at) && at <= timestamp(events[1].at)
-      && Number.isFinite(s.temp) && s.temp >= -50 && s.temp <= 80 && ['open', 'closed'].includes(s.door);
+      && Number.isFinite(s.temp) && s.temp >= -50 && s.temp <= 80 && ['open', 'closed'].includes(s.door)
+      && (!request.positions || validPosition(s.position));
   })) throw Error('Invalid Pi readings');
   if (request.message !== undefined) {
     const calls = payload.sensorCalls;
     if (!events.every(e => validDuration(e.durationMs)) || !Array.isArray(calls) || calls.length !== readings.length
       || !calls.every((c, i) => {
         const startMs = timestamp(c?.startedAt), finishMs = timestamp(c?.finishedAt);
-        const floor = timestamp(i ? calls[i-1].finishedAt : events[0].at);
         const sampleMs = timestamp(readings[i].at);
-        return c?.tripId === request.tripIds[i] && c.sensorId === sensorIdFor(c.tripId) && c.message === sensorMessage
-          && startMs >= floor && finishMs >= startMs && finishMs <= timestamp(events[1].at)
-          && sampleMs >= startMs && sampleMs <= finishMs && validDuration(c.durationMs);
-      }) || calls.reduce((sum,c) => sum + c.durationMs,0) > events[1].durationMs + calls.length) {
+        return c?.tripId === request.tripIds[i] && c.sensorId === sensorIdFor(c.tripId) && c.message === sensorMessageFor(request)
+          && startMs >= timestamp(events[0].at) && finishMs >= startMs && finishMs <= timestamp(events[1].at)
+          && sampleMs >= startMs && sampleMs <= finishMs && validDuration(c.durationMs) && c.durationMs <= events[1].durationMs + 1;
+      })) {
       throw Error('Invalid signed sensor timing');
     }
   }
@@ -75,8 +79,12 @@ export function verifyCarrierResponse(envelope, request, pinnedPublicKey, now = 
     if (payload.historyMode !== 'simulated-reconstruction' || !Array.isArray(payload.history) || payload.history.length !== 5
       || !payload.history.every((s, i) => s?.tripId === current.tripId && Number.isFinite(s.temp)
         && s.temp >= -50 && s.temp <= 80 && ['open','closed'].includes(s.door)
-        && timestamp(s.at) === timestamp(current.at) - (4-i) * 10000)
+        && (!request.positions || validPosition(s.position)) && timestamp(s.at) === timestamp(current.at) - (4-i) * 10000)
       || payload.history[4].temp !== current.temp || payload.history[4].door !== current.door) throw Error('Invalid journey history');
   } else if ('history' in payload || 'historyMode' in payload) throw Error('Unexpected paid journey data');
   return payload;
+}
+
+function validPosition(point) {
+  return point && Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 && Number.isFinite(point.lon) && Math.abs(point.lon) <= 180;
 }

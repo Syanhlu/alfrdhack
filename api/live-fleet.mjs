@@ -3,6 +3,7 @@ import { verifyCarrierResponse } from '../carrier/protocol.mjs';
 import { getReceipt, payer, piCarrierWallet, piJourneyId, price } from '../lib/payments.mjs';
 import { chainProof } from '../lib/chain-proof.mjs';
 import { readPiStream, matchesSignedProgress } from '../lib/pi-stream.mjs';
+import { fleetRoutes } from '../public/fleet-routes.mjs';
 
 const elapsed = start => Math.round(performance.now() - start);
 function piOrigin() {
@@ -12,7 +13,7 @@ function piOrigin() {
 }
 async function sendToPi(origin, path, body, token) {
   const r = await fetch(origin + '/v1/fleet/' + path, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8500),
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify(body),
   });
@@ -20,6 +21,12 @@ async function sendToPi(origin, path, body, token) {
   return r;
 }
 export function summarizeReadings(rows) {
+  if (rows.length > 2) {
+    const outside = rows.filter(row => row.temp > 6 || row.temp < 0);
+    const examples = outside.slice(0, 5).map(row => row.tripId + ' ' + row.temp.toFixed(1) + '°C, door ' + row.door);
+    return rows.length + ' trucks checked. ' + outside.length + ' outside the demo range (0–6°C).'
+      + (examples.length ? ' Flagged: ' + examples.join(' · ') + (outside.length > examples.length ? ' …' : '') : '');
+  }
   return rows.map(s => s.tripId + ' ' + s.temp.toFixed(1) + '°C, door ' + s.door
     + (s.temp > 6 ? ', above demo limit' : s.temp < 0 ? ', below demo limit' : ', within demo range')).join(' · ');
 }
@@ -67,12 +74,17 @@ export default async function liveFleet(req, res) {
 
   const selectStart = performance.now();
   const requestId = randomUUID(), requestedAt = new Date().toISOString();
-  const tripIds = input.view === 'fleet' ? ['TRK-071','TRK-072'] : ['TRK-072'];
+  const accept = req.headers.accept || '';
+  const traceVersion = req.headers['x-trace-version'] || /\bversion=(\d+)/i.exec(accept)?.[1];
+  const detailed = accept !== 'application/x-ndjson' || traceVersion === '2' || traceVersion === '3';
+  const positions = traceVersion === '3' || (!traceVersion && detailed);
+  const tripIds = input.view === 'journey' ? ['TRK-072'] : positions ? fleetRoutes.map(route => route.id) : ['TRK-071','TRK-072'];
   const message = input.view === 'fleet'
-    ? 'Read the latest trailer temperature and door state for TRK-071 and TRK-072.'
-    : 'Read TRK-072 temperature, door state and 40 seconds of simulated history. Pass reference: ' + accessReference;
+    ? (positions ? 'Read trailer temperature, door state and simulated GPS position for all ' + tripIds.length + ' UK trucks.'
+      : 'Read the latest trailer temperature and door state for TRK-071 and TRK-072.')
+    : 'Read TRK-072 temperature, door state' + (positions ? ', simulated GPS position' : '') + ' and 40 seconds of simulated history. Pass reference: ' + accessReference;
   const request = {requestId, requestedAt, view:input.view, tripIds, message};
-  const detailed = req.headers.accept !== 'application/x-ndjson' || req.headers['x-trace-version'] === '2';
+  if (positions) request.positions = true;
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -82,7 +94,7 @@ export default async function liveFleet(req, res) {
   const step = (name, detail, at, durationMs, fields = {}) => frame({type:'step',step:name,at,durationMs,detail,...fields});
   let failure = 'The strawberry server could not return a reading. Try a fresh request.';
   try {
-    step('fleet-selected',tripIds.join(' · '),requestedAt,elapsed(selectStart),{accessReference,accessDurationMs});
+    step('fleet-selected',tripIds.length > 2 ? tripIds.length+' UK trucks · '+tripIds[0]+' to '+tripIds.at(-1) : tripIds.join(' · '),requestedAt,elapsed(selectStart),{accessReference,accessDurationMs});
     const dispatch = performance.now();
     step('sent','Agent dispatched the sensor request.',new Date().toISOString(),0,{message});
     const response = await sendToPi(origin, 'read-stream', request, token);
