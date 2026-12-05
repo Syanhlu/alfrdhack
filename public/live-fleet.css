@@ -20,19 +20,36 @@
 .live-reading small { color:#4c6051; font-size:.8rem; }
 .live-trace { margin:20px 0 0; }
 #live-request-id { color:#516559; font-size:.74rem; font-family:ui-monospace,monospace; overflow-wrap:anywhere; min-width:0; }
-#live-steps { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); list-style:none; margin:10px 0 0; padding:0; gap:3px; }
-#live-steps li { position:relative; border-top:3px solid #c8d1c3; padding:8px 4px 5px; color:#59685c; font-size:.81rem; }
-#live-steps li[data-state=done] { border-color:#438662; color:#1f442d; }
-#live-steps li[data-state=active] { border-color:#ad7524; color:#805118; }
-#live-steps li[data-state=error] { border-color:#b04b2b; color:#943b21; }
-#live-steps time { display:block; margin-top:4px; font-size:.69rem; font-variant-numeric:tabular-nums; }
+#trace-idle {color:#506254; font-size:.9rem;}
+#trace-overview[hidden],#trace-transfer[hidden] {display:none;}
+.trace-metrics {display:grid;grid-template-columns:minmax(150px,1fr) minmax(165px,1fr);border-block:1px solid var(--desk-rule);margin-top:12px;background:#edf2e9;}
+.trace-metrics>div {padding:13px 17px;min-width:0;}
+.trace-metrics>div+div {border-left:1px solid var(--desk-rule);}
+.trace-metrics span,.trace-metrics small {display:block;color:#495e4e;font-size:.79rem;}
+.trace-metrics strong {display:block;margin:2px 0;font-size:clamp(19px,2.7vw,26px);font-weight:650;font-variant-numeric:tabular-nums;}
+#trace-transfer {font-size:.83rem;overflow-wrap:anywhere;margin:9px 0;}
+#trace-transfer code {font-size:.8rem;margin-right:8px;}
+#live-steps {list-style:none;counter-reset:trace-step;margin:8px 0 0;padding:0;}
+#live-steps li {display:grid;counter-increment:trace-step;grid-template-columns:26px minmax(0,1fr) minmax(66px,auto);gap:4px 12px;align-items:start;padding:9px 8px;border-bottom:1px solid var(--desk-rule);line-height:1.4;}
+#live-steps li::before {content:counter(trace-step);align-self:start;text-align:center;font:600 13px/23px ui-monospace,monospace;border:1px solid #a8b7a9;background:#e6eee0;color:#285036;}
+#live-steps li[data-state=active] {background:#fcf4dc;}
+#live-steps li[data-state=error] {background:#fff0e7;}
+#live-steps li[data-state=error]::before {color:#883e24;border-color:#a65435;}
+#live-steps .step-body {display:grid;min-width:0;gap:2px;}
+#live-steps .step-body b {color:#1b3929;font-size:.94rem;}
+#live-steps .step-detail {margin:0;color:#43594b;font-size:.85rem;}
+#live-steps .step-message {display:block;margin:2px 0;color:#254334;overflow-wrap:anywhere;font: .82rem/1.5 ui-monospace,monospace;}
+#live-steps .step-stat {display:grid;justify-items:end;gap:2px;white-space:nowrap;}
+#live-steps .step-time {font-weight:650;font-size:.88rem;font-variant-numeric:tabular-nums;}
+#live-steps time {font-size:.68rem;color:#52655a;font-variant-numeric:tabular-nums;}
+#live-steps li[data-trip] {background-color:#f3f6ee;}
+#live-steps li[data-trip][data-state=active] {background-color:#fcf4dc;}
 .live-log { margin-top:16px; }
 #live-log { list-style:none; padding:0; margin:6px 0 0; }
 #live-log li { padding:6px 0; border-top:1px solid var(--desk-rule); font-size:.83rem; overflow-wrap:anywhere; }
 #live-log small { color:#52675a; font-family:ui-monospace,monospace; }
 .desk-heading #desk-title { font-size:clamp(27px,4vw,42px); line-height:1.1; margin:0; letter-spacing:-.04em; }
 @media(max-width:700px) {
-  #live-steps {grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px 4px;}
   .live-request,.live-readings {padding:14px;}
 }
 @media(max-width:540px) {
@@ -41,7 +58,10 @@
   .live-grid {grid-template-columns:1fr;}
   .live-readings {padding-inline:0;}
   #live-fleet h2 {font-size:18px;}
-  #live-steps {grid-template-columns:repeat(3,minmax(0,1fr));}
+  #live-steps li {grid-template-columns:20px minmax(0,1fr) auto;gap:3px 7px;padding:8px 0;}
+  .trace-metrics {grid-template-columns:1fr 1fr;}
+  .trace-metrics>div {padding:9px;}
+  #live-steps time {font-size:.62rem;}
 }
 #live-wallets {margin:10px 0 0; font-size:.8rem;}
 #live-wallets summary {cursor:pointer; text-decoration:underline; text-underline-offset:3px; color:#274f34;}

@@ -4,8 +4,11 @@ import { liveCommand, streamFleet } from '../public/live-fleet.js';
 
 const time='2026-12-05T13:37:00.000Z';
 function frames(view='fleet') {
-  const event={requestId:'r-418',at:time};
-  const records=['fleet-selected','sent','received','sensors-read','response-ready','verified','logged'].map(step=>({...event,type:'step',step}));
+  const event={requestId:'r-418',at:time,durationMs:12};
+  const ids = view==='fleet' ? ['TRK-071','TRK-072'] : ['TRK-072'];
+  const sequence = [['fleet-selected'],['sent'],['received'],...ids.flatMap(trip=>[['sensor-request',trip],['sensor-reply',trip]]),
+    ['sensors-read'],['response-ready'],['verified'],['logged']];
+  const records=sequence.map(([step,tripId])=>({...event,type:'step',step,tripId}));
   const sensor=id=>({tripId:id,at:time,temp:5.2,door:'closed'});
   return [...records,{...event,type:'complete',verified:true,source:'strawberry-pi',simulated:true,settlementWallet:'HoApr6V1uc8GiGXzkGDrBPNw3VKvMfkShUQjr7JSs7x6',loggedAt:time,
     readings:(view==='fleet'?['TRK-071','TRK-072']:['TRK-072']).map(sensor),
@@ -36,4 +39,15 @@ test('handles split NDJSON, requires scoped readings and a matching signed and l
 test('preserves Pi downtime and non-streaming gateway errors',async()=>{
   await assert.rejects(streamFleet('fleet',()=>{},ndjson([{type:'error',requestId:'r1',message:'Pi offline'}])),/Pi offline/);
   await assert.rejects(streamFleet('journey',()=>{},async()=>Response.json({message:'Pass still pending'},{status:409})),/Pass still pending/);
+});
+
+test('sensor timings must match each requested truck in order',async()=>{
+  const invalidTrip=frames(); invalidTrip[3].tripId='TRK-072';
+  await assert.rejects(streamFleet('fleet',()=>{},ndjson(invalidTrip)),/sequence/);
+  for(const durationMs of [null,-1,'650']) {
+    const delayed=frames(); delayed[4].durationMs=durationMs;
+    await assert.rejects(streamFleet('fleet',()=>{},ndjson(delayed)),/sequence/);
+  }
+  const duplicate=frames(); duplicate.splice(4,0,duplicate[3]);
+  await assert.rejects(streamFleet('fleet',()=>{},ndjson(duplicate)),/sequence/);
 });

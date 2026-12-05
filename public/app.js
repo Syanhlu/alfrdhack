@@ -336,7 +336,7 @@ const liveFleet = mountLiveFleet({ submit: text => agentConsole.submit(text), re
 const agentConsole = mountAgentConsole({
   run(text, emit) {
     const live = liveCommand(text);
-    if (live) return liveFleet.run(live,emit);
+    if (live) return liveFleet.run(live,emit,text);
     return receiving.commandIsCase(text) ? receiving.investigate(text, emit) : runTrip(text, emit);
   },
   onBusy(value) { receiving.setConsoleBusy(value); liveFleet.setBusy(value); },

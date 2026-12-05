@@ -21,7 +21,7 @@ test('Pi processes a scoped fleet or journey request, signs the local sample, an
   t.after(() => rmSync(stateDir, {recursive:true,force:true}));
   let pulls = 0;
   function serve() {
-    const server = createCarrierServer({ token, signingKey, settlementWallet, stateDir, sensor(id, now) { pulls++; return readSensor(id,now); } });
+    const server = createCarrierServer({ token, signingKey, settlementWallet, stateDir, waitForSensor:async () => {}, sensor(id, now) { pulls++; return readSensor(id,now); } });
     return (url, body, headers={}) => new Promise(resolve => {
       const req = Readable.from([Buffer.from(JSON.stringify(body))]);
       Object.assign(req, { method:'POST', url, headers:{ 'content-type':'application/json', authorization:'Bearer '+token, ...headers } });
@@ -72,4 +72,74 @@ test('stale requests, duplicate trucks, unknown sensors and attempts to request 
     {view:'journey',tripIds:['TRK-071']},{requestedAt:'2020-01-01T00:00:00.000Z'},{requestId:'x'}]) {
     assert.equal(validRequest({...req,...patch}),false);
   }
+});
+
+test('Pi streams each simulated poll before completing it; retries share the signed result', async t => {
+  const stateDir = mkdtempSync(join(tmpdir(),'strawberry-timing-'));
+  t.after(() => rmSync(stateDir,{recursive:true,force:true}));
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const waits = [];
+  const server = createCarrierServer({token, signingKey, settlementWallet, stateDir, waitForSensor(id) {
+    waits.push(id); return (id === 'TRK-071' ? first : second).promise;
+  }});
+  const request = {...makeRequest('fleet',['TRK-071','TRK-072']), message:'Request fresh fleet readings'};
+  function stream(body) {
+    const req = Readable.from([Buffer.from(JSON.stringify(body))]);
+    Object.assign(req,{method:'POST',url:'/v1/fleet/read-stream',headers:{'content-type':'application/json',authorization:'Bearer '+token}});
+    const done = Promise.withResolvers(), events = [], firstSent = Promise.withResolvers(), secondSent = Promise.withResolvers();
+    let status;
+    server.emit('request',req,{
+      writeHead(code){status=code;},write(line){
+        const e=JSON.parse(line); events.push(e);
+        if(e.type==='sensor-start') (e.tripId==='TRK-071' ? firstSent : secondSent).resolve();
+      },end(){done.resolve({status,events});},
+    });
+    return {events, firstSent:firstSent.promise, secondSent:secondSent.promise, done:done.promise};
+  }
+  const a = stream(request);
+  await a.firstSent;
+  assert.deepEqual(a.events.map(e=>e.type),['received','sensor-start']);
+  assert.deepEqual(waits,['TRK-071']);
+  const follower = stream(request);
+  assert.equal((await stream({...request,message:'Different request message'}).done).status,409);
+  first.resolve();
+  await a.secondSent;
+  assert.deepEqual(a.events.map(e=>e.type),['received','sensor-start','sensor-read','sensor-start']);
+  second.resolve();
+  const completed = await a.done;
+  assert.equal(completed.status,200);
+  assert.deepEqual(completed,await follower.done);
+  assert.deepEqual(waits,request.tripIds);
+  assert.deepEqual(completed.events.map(e=>e.type),['received','sensor-start','sensor-read','sensor-start','sensor-read','envelope']);
+  const envelope = completed.events.at(-1).envelope;
+  const payload = verifyCarrierResponse(envelope,request,pinned);
+  assert.deepEqual(payload.sensorCalls.map(c=>c.sensorId),['probe-071','probe-072']);
+  for (const [i, call] of payload.sensorCalls.entries()) {
+    assert.equal(call.startedAt,completed.events[1+2*i].at);
+    assert.equal(call.finishedAt,completed.events[2+2*i].at);
+    assert.equal(call.message,completed.events[1+2*i].message);
+    assert.equal(call.durationMs,completed.events[2+2*i].durationMs);
+    assert.equal(Number.isInteger(call.durationMs),true);
+  }
+  assert.throws(()=>verifyCarrierResponse(envelope,{...request,message:'Different signed instruction'},pinned));
+  const changed = structuredClone(envelope);
+  changed.payload.sensorCalls[0].durationMs += 10;
+  assert.throws(()=>verifyCarrierResponse(changed,request,pinned),/signature/i);
+  for (const message of [undefined,'','X'.repeat(257),'a\nb']) {
+    assert.equal((await stream({...request,requestId:randomUUID(),message}).done).status,400);
+  }
+});
+
+test('a simulated sensor failure ends the stream before a signed response exists',async t=>{
+  const stateDir=mkdtempSync(join(tmpdir(),'strawberry-offline-'));
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}));
+  const server=createCarrierServer({token,signingKey,settlementWallet,stateDir,waitForSensor:async()=>{throw Error('fixture offline');}});
+  const request={...makeRequest('fleet',['TRK-071']),message:'Check the fleet'};
+  const frames=[];
+  await new Promise(resolve=>{
+    const req=Readable.from([Buffer.from(JSON.stringify(request))]);
+    Object.assign(req,{method:'POST',url:'/v1/fleet/read-stream',headers:{authorization:'Bearer '+token,'content-type':'application/json'}});
+    server.emit('request',req,{writeHead(code){assert.equal(code,200);},write(line){frames.push(JSON.parse(line));},end:resolve});
+  });
+  assert.deepEqual(frames.map(f=>f.type),['received','sensor-start','error']);
 });

@@ -38,7 +38,7 @@ export function openAgentLog(directory, clock) {
       return { status: 200, data: { requestId, loggedAt: prior.loggedAt } };
     }
     const entry = issued.get(requestId);
-    if (!entry || entry.expires < now || entry.envelope.signature !== signature) return { status: 409, data: { message: 'No matching issued response.' } };
+    if (!entry || entry.expires < now || entry.envelope?.signature !== signature) return { status: 409, data: { message: 'No matching issued response.' } };
     const row = { requestId, signature, summary, tripIds: entry.payload.tripIds, view: entry.payload.view, loggedAt: new Date(now).toISOString() };
     const line = JSON.stringify(row) + '\n';
     try {

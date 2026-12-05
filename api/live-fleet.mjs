@@ -2,12 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { verifyCarrierResponse } from '../carrier/protocol.mjs';
 import { getReceipt, payer, piCarrierWallet, piJourneyId, price } from '../lib/payments.mjs';
 import { chainProof } from '../lib/chain-proof.mjs';
+import { readPiStream, matchesSignedProgress } from '../lib/pi-stream.mjs';
 
-const labels = {
-  received: 'Pi accepted this fleet request.',
-  'sensors-read': 'Pi sampled the local simulated sensors.',
-  'response-ready': 'Pi prepared the signed response.',
-};
+const elapsed = start => Math.round(performance.now() - start);
 function piOrigin() {
   const url = new URL(process.env.STRAWBERRY_ORIGIN);
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw Error('Invalid carrier endpoint.');
@@ -20,7 +17,7 @@ async function sendToPi(origin, path, body, token) {
     body: JSON.stringify(body),
   });
   if (!r.ok) throw Error('Carrier returned ' + r.status);
-  return r.json();
+  return r;
 }
 export function summarizeReadings(rows) {
   return rows.map(s => s.tripId + ' ' + s.temp.toFixed(1) + '°C, door ' + s.door
@@ -28,7 +25,8 @@ export function summarizeReadings(rows) {
 }
 
 export default async function liveFleet(req, res) {
-  res.setHeader('Cache-Control', 'no-store');
+  const gatewayStart = performance.now();
+  res.setHeader('Cache-Control', 'no-store, no-transform');
   let recipient;
   try { recipient = piCarrierWallet(); }
   catch { return res.status(503).json({message:'The live carrier wallet is not configured.'}); }
@@ -52,7 +50,9 @@ export default async function liveFleet(req, res) {
     if (!token || token.length < 32 || !pin) throw Error();
   } catch { return res.status(503).json({message:'The Pi connection is not configured.'}); }
 
+  let accessReference, accessDurationMs;
   if (input.view === 'journey') {
+    const accessStart = performance.now();
     try {
       const receipt = await getReceipt(piJourneyId);
       if (receipt.status !== 'confirmed' || receipt.recipient !== recipient) {
@@ -60,35 +60,63 @@ export default async function liveFleet(req, res) {
       }
       const proof = await chainProof(receipt.signature, piJourneyId);
       if (proof.status !== 'finalized') return res.status(409).json({message:'Payment is awaiting finality. Check the original receipt.'});
+      accessReference = receipt.memo;
+      accessDurationMs = elapsed(accessStart);
     } catch { return res.status(503).json({message:'The live pass could not be verified. Check the original receipt.'}); }
   }
 
+  const selectStart = performance.now();
   const requestId = randomUUID(), requestedAt = new Date().toISOString();
-  const request = {requestId, requestedAt, view:input.view, tripIds:input.view === 'fleet' ? ['TRK-071','TRK-072'] : ['TRK-072']};
+  const tripIds = input.view === 'fleet' ? ['TRK-071','TRK-072'] : ['TRK-072'];
+  const message = input.view === 'fleet'
+    ? 'Read the latest trailer temperature and door state for TRK-071 and TRK-072.'
+    : 'Read TRK-072 temperature, door state and 40 seconds of simulated history. Pass reference: ' + accessReference;
+  const request = {requestId, requestedAt, view:input.view, tripIds, message};
+  const detailed = req.headers.accept !== 'application/x-ndjson' || req.headers['x-trace-version'] === '2';
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Accel-Buffering','no');
   res.flushHeaders?.();
   const frame = data => res.write(JSON.stringify({requestId, ...data}) + '\n');
-  const step = (name, detail, at = new Date().toISOString()) => frame({type:'step',step:name,at,detail});
+  const step = (name, detail, at, durationMs, fields = {}) => frame({type:'step',step:name,at,durationMs,detail,...fields});
   let failure = 'The strawberry server could not return a reading. Try a fresh request.';
   try {
-    step('fleet-selected',request.tripIds.join(' · '),requestedAt);
-    step('sent','Agent requested the ' + input.view + ' readings from the strawberry server.');
-    const envelope = await sendToPi(origin, 'read', request, token);
+    step('fleet-selected',tripIds.join(' · '),requestedAt,elapsed(selectStart),{accessReference,accessDurationMs});
+    const dispatch = performance.now();
+    step('sent','Agent dispatched the sensor request.',new Date().toISOString(),0,{message});
+    const response = await sendToPi(origin, 'read-stream', request, token);
+    let lastSensorReply = dispatch;
+    const {envelope, progress} = await readPiStream(response,request,event => {
+      if (event.type === 'received') {
+        step('received','Pi accepted the sensor request.',event.at,event.durationMs,{transitMs:elapsed(dispatch)});
+        return;
+      }
+      const start = event.type === 'sensor-start';
+      if (!start) lastSensorReply = performance.now();
+      if (detailed) {
+        const {tripId,sensorId,message} = event;
+        step(start ? 'sensor-request' : 'sensor-reply', start ? 'Pi polled the simulated sensor.' : 'Sensor replied to the Pi.',
+          event.at,start ? 0 : event.durationMs,{tripId,sensorId,message});
+      }
+    });
+    const returnMs = elapsed(lastSensorReply);
+    const verifyStart = performance.now();
     failure = 'The Pi response failed verification. No readings were logged.';
     const payload = verifyCarrierResponse(envelope,request,pin);
-    if (payload.settlementWallet !== recipient) throw Error('Different carrier.');
-    for (const event of payload.events) step(event.step,labels[event.step],event.at);
+    if (payload.settlementWallet !== recipient || !matchesSignedProgress(payload,progress)) throw Error('Different carrier or trace.');
     const summary = summarizeReadings(payload.readings);
-    step('verified','Agent checked the Pi signature, wallet, request ID and readings.');
+    const verifyMs = elapsed(verifyStart);
+    step('sensors-read','All requested sensors answered.',payload.events[1].at,payload.events[1].durationMs);
+    step('response-ready','Signed envelope arrived. Timed from the last sensor update at the gateway.',payload.events[2].at,returnMs);
+    step('verified','Agent verified the Pi signature, request, sensor timings and readings.',new Date().toISOString(),verifyMs);
+    const logStart = performance.now();
     failure = 'The Pi could not confirm the agent log. This loop is unconfirmed.';
-    const ack = await sendToPi(origin,'log',{requestId,signature:envelope.signature,summary},token);
+    const ack = await (await sendToPi(origin,'log',{requestId,signature:envelope.signature,summary},token)).json();
     if (ack?.requestId !== requestId || !Number.isFinite(Date.parse(ack.loggedAt))) throw Error('Invalid log receipt.');
-    step('logged','Agent summary saved on the Pi.',ack.loggedAt);
+    step('logged','Pi saved the agent summary to disk and acknowledged it.',ack.loggedAt,elapsed(logStart),{message:summary});
     frame({type:'complete',source:payload.source,simulated:payload.simulated,verified:true,settlementWallet:recipient,
-      readings:payload.readings,...(payload.history ? {history:payload.history,historyMode:payload.historyMode} : {}),loggedAt:ack.loggedAt,summary});
+      readings:payload.readings,...(payload.history ? {history:payload.history,historyMode:payload.historyMode} : {}),loggedAt:ack.loggedAt,summary,gatewayDurationMs:elapsed(gatewayStart)});
   } catch { frame({type:'error',message:failure,at:new Date().toISOString()}); }
   finally { res.end(); }
 }

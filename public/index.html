@@ -43,10 +43,16 @@
       </section>
     </div>
     <section class="live-trace" aria-labelledby="live-trace-heading">
-      <div class="live-section-head"><h2 id="live-trace-heading">Request path</h2><span id="live-request-id"></span></div>
-      <ol id="live-steps">
-        <li data-stage="request">Your request</li><li data-stage="fleet-selected">Fleet selected</li><li data-stage="sent">Sent to Pi</li><li data-stage="received">Pi processing</li><li data-stage="sensors-read">Sensors read</li><li data-stage="response-ready">Signed Pi reply</li><li data-stage="verified">Agent parsed</li><li data-stage="logged">Logged on Pi</li>
-      </ol>
+      <div class="live-section-head"><h2 id="live-trace-heading">Request trace</h2><span id="live-request-id"></span></div>
+      <p id="trace-idle">Run a request to follow its payment, sensor calls and log entry.</p>
+      <div id="trace-overview" hidden>
+        <div class="trace-metrics">
+          <div><span>Total time</span><strong id="trace-total">0 ms</strong><small id="trace-time-note"></small></div>
+          <div><span>Sent this run</span><strong id="trace-amount"></strong><small id="trace-payment-state"></small></div>
+        </div>
+        <p id="trace-transfer" hidden><span>Payment reference (SDP)</span> <code id="trace-provider-ref"></code> <a id="trace-receipt" target="_blank" rel="noopener noreferrer" hidden>View devnet transfer ↗</a></p>
+      </div>
+      <ol id="live-steps" aria-label="Request steps in chronological order"></ol>
     </section>
     <section class="live-log" aria-labelledby="live-log-heading" hidden><h2 id="live-log-heading">Request log</h2><ul id="live-log"></ul></section>
   </section>

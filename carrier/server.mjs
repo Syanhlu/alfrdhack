@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
-import { createHash, createPrivateKey, createPublicKey, sign, timingSafeEqual } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomInt, sign, timingSafeEqual } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { maxRequestAgeMs, validRequest, validWalletAddress } from './protocol.mjs';
+import { maxRequestAgeMs, sensorIdFor, sensorMessage, validRequest, validWalletAddress } from './protocol.mjs';
 import { openAgentLog } from './log.mjs';
 import { readSensor } from './sensor.mjs';
 
@@ -12,7 +13,7 @@ const reply = (res, status, data) => {
   res.end(JSON.stringify(data));
 };
 
-export function createCarrierServer({ token, signingKey, settlementWallet, stateDir, sensor = readSensor, clock = Date.now }) {
+export function createCarrierServer({ token, signingKey, settlementWallet, stateDir, sensor = readSensor, clock = Date.now, waitForSensor = tripId => sleep(tripId === 'TRK-071' ? randomInt(350, 651) : randomInt(550, 901)) }) {
   if (typeof token !== 'string' || token.length < 32) throw Error('STRAWBERRY_TOKEN must contain at least 32 characters');
   if (!validWalletAddress(settlementWallet)) throw Error('Expected a Solana PI_CARRIER_WALLET');
   const log = openAgentLog(stateDir, clock);
@@ -23,14 +24,50 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
   const recent = new Map();
   const time = () => new Date(clock()).toISOString();
 
+  async function acquire(entry, received, arrivalTick, publish) {
+    const {requestId, requestedAt, view, tripIds, message} = entry.request;
+    const elapsed = from => Math.round(performance.now() - from);
+    const event = (step, at, from) => message ? {step, at, durationMs:elapsed(from)} : {step, at};
+    const events = [event('received', received, arrivalTick)];
+    publish({type:'received', requestId, at:received, durationMs:events[0].durationMs});
+    const readings = [], sensorCalls = [];
+    const polling = performance.now();
+    for (const tripId of tripIds) {
+      const sensorId = sensorIdFor(tripId), startedAt = time(), started = performance.now();
+      const requestFields = {requestId, tripId, sensorId, message:sensorMessage};
+      publish({type:'sensor-start', ...requestFields, at:startedAt});
+      await waitForSensor(tripId);
+      readings.push(sensor(tripId, clock()));
+      const finishedAt = time(), durationMs = elapsed(started);
+      sensorCalls.push({tripId, sensorId, message:sensorMessage, startedAt, finishedAt, durationMs});
+      publish({type:'sensor-read', ...requestFields, at:finishedAt, durationMs});
+    }
+    events.push(event('sensors-read', time(), polling));
+    const prepare = performance.now();
+    const payload = {v:1, source:'strawberry-pi', simulated:true, settlementWallet, view, requestId, requestedAt, tripIds, events, readings};
+    if (message) Object.assign(payload, {message, sensorCalls});
+    if (view === 'journey') {
+      const current = readings[0], sampled = Date.parse(current.at);
+      const history = [40,30,20,10].map(seconds => sensor(current.tripId, sampled - seconds * 1000));
+      history.push(current);
+      Object.assign(payload,{historyMode:'simulated-reconstruction',history});
+    }
+    events.push(event('response-ready', time(), prepare));
+    const signature = sign(null, Buffer.from(JSON.stringify(payload)), privateKey).toString('base64');
+    entry.payload = payload;
+    entry.envelope = {payload, signature, publicKey};
+    return entry.envelope;
+  }
+
   return createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
     if (req.url === '/health' && req.method === 'GET') return reply(res, 200, { service: 'strawberry-pi', status: 'ok' });
-    if (!['/v1/fleet/read','/v1/fleet/log'].includes(req.url)) return reply(res, 404, { message: 'Unknown route.' });
+    const stream = req.url === '/v1/fleet/read-stream';
+    if (!stream && !['/v1/fleet/read','/v1/fleet/log'].includes(req.url)) return reply(res, 404, { message: 'Unknown route.' });
     if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return reply(res, 405, { message: 'Use POST.' }); }
     if (!timingSafeEqual(bearer, digest(req.headers.authorization || ''))) return reply(res, 401, { message: 'Unauthorised.' });
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { message: 'Use application/json.' });
 
-    const received = time();
+    const arrivalTick = performance.now();
     let request;
     try {
       let size = 0;
@@ -48,35 +85,45 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
       return reply(res, status, data);
     }
     const now = clock();
-    if (!validRequest(request, now)) return reply(res, 400, { message: 'Invalid or expired fleet request.' });
-    const { requestId, requestedAt, tripIds, view } = request;
-    for (const [id, entry] of recent) if (entry.expires < now) recent.delete(id);
-    const previous = recent.get(requestId);
-    if (previous) {
-      if (previous.payload.view !== view || previous.payload.requestedAt !== requestedAt || JSON.stringify(previous.payload.tripIds) !== JSON.stringify(tripIds)) {
-        return reply(res, 409, { message: 'Request ID already belongs to another request.' });
+    if (!validRequest(request, now) || (stream && !request.message)) return reply(res, 400, { message: 'Invalid or expired fleet request.' });
+    const {requestId, requestedAt, tripIds, view, message} = request;
+    for (const [id, row] of recent) if (row.expires < now) recent.delete(id);
+    let entry = recent.get(requestId);
+    if (entry) {
+      const prior = entry.request;
+      if (prior.requestedAt !== requestedAt || prior.view !== view || prior.message !== message || JSON.stringify(prior.tripIds) !== JSON.stringify(tripIds)) {
+        return reply(res, 409, {message:'Request ID already belongs to another request.'});
       }
-      return reply(res, 200, previous.envelope);
+    } else {
+      if (log.alreadyLogged(requestId)) return reply(res, 409, {message:'Completed request. Issue a fresh request ID.'});
+      if (recent.size >= 1024) return reply(res, 429, {message:'Too many recent requests.'});
+      entry = {request, expires:Date.parse(requestedAt) + maxRequestAgeMs, frames:[]};
+      recent.set(requestId, entry);
     }
-    if (log.alreadyLogged(requestId)) return reply(res, 409, { message: 'Completed request. Issue a fresh request ID.' });
-    if (recent.size >= 1024) return reply(res, 429, { message: 'Too many recent requests.' });
+    function write(frame) {
+      if (stream && !res.destroyed) res.write(JSON.stringify(frame) + '\n');
+    }
+    if (stream) res.writeHead(200, {'Content-Type':'application/x-ndjson; charset=utf-8', 'Cache-Control':'no-store', 'X-Accel-Buffering':'no'});
     try {
-      const readings = tripIds.map(id => sensor(id, clock()));
-      let history;
-      if (view === 'journey') {
-        const latest = readings[0];
-        const at = Date.parse(latest.at);
-        history = [40,30,20,10].map(seconds => sensor(latest.tripId, at - seconds * 1000));
-        history.push(latest);
+      if (!entry.task) {
+        entry.task = acquire(entry, time(), arrivalTick, frame => {
+          if (message) entry.frames.push(frame);
+          write(frame);
+        });
+      } else {
+        // Joining requests replay the original events and never start a second poll.
+        await entry.task;
+        if (stream) for (const frame of entry.frames) write(frame);
       }
-      const events = [{ step: 'received', at: received }, { step: 'sensors-read', at: time() }, { step: 'response-ready', at: time() }];
-      const payload = { v: 1, source: 'strawberry-pi', simulated: true, settlementWallet, view, requestId, requestedAt, tripIds, events, readings };
-      if (history) Object.assign(payload, { historyMode: 'simulated-reconstruction', history });
-      const signature = sign(null, Buffer.from(JSON.stringify(payload)), privateKey).toString('base64');
-      const envelope = { payload, signature, publicKey };
-      recent.set(requestId, { expires: Date.parse(requestedAt) + maxRequestAgeMs, payload, envelope });
-      return reply(res, 200, envelope);
-    } catch { return reply(res, 503, { message: 'Sensor read or signature unavailable.' }); }
+      const envelope = await entry.task;
+      if (!stream) return reply(res, 200, envelope);
+      write({type:'envelope', requestId, envelope});
+    } catch {
+      recent.delete(requestId);
+      if (!stream) return reply(res, 503, {message:'Sensor read or signature unavailable.'});
+      write({type:'error', requestId, message:'Sensor read or signature unavailable.'});
+    }
+    res.end();
   });
 }
 

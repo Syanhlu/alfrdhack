@@ -4,11 +4,11 @@ Cold Relay connects a wholesaler’s fleet agent to a Raspberry Pi acting as a s
 
 ## Try the live Pi
 
-1. Click **Request fleet readings**, or type **Check all trucks** in the fleet agent. Follow the request ID through fleet selection, the outbound request, the Pi’s sensor read and its signed reply.
-2. Wait for **Logged on Pi**. The Vercel agent verifies the Pi signature, carrier wallet and request ID, parses the two readings and asks the Pi to save the summary. The loop finishes after the Pi flushes the log entry to disk. Compare the request ID and timestamp in **Request log** with **Request path**. Request again for a fresh observation.
+1. Click **Request fleet readings**, or type **Check all trucks** in the fleet agent. Open **Request trace** to see the message sent to the Pi. The Pi calls each truck sensor in turn. Each call waits for a simulated device response, then reports the reading and measured round-trip time in milliseconds.
+2. Wait for **Logged on Pi**. The Vercel agent verifies the Pi signature, carrier wallet and request ID, parses the two readings and asks the Pi to save the summary. The loop finishes after the Pi flushes the log entry to disk. Match the request ID in **Request log** to the trace. **Total time** measures the run in the browser. Individual rows report timings for the work they describe, and sensor waits are already included in the Pi processing time.
 3. Click **Review truck 72 pass**. Check the payer, recipient and amount. Cancel to test the review without paying. Approve to pay **0.01 test USDC** once for the shared demo journey. A prior purchase shows an existing receipt. The backend checks the finalized debit and credit before requesting the paid view, which adds five simulated readings from the last 40 seconds. Expand **Devnet wallets** for the payment receipt.
 
-The first live TRK-072 pass transferred 0.01 test USDC from the wholesaler to the new Pi carrier at finalized devnet slot 529754883. The next history request reused the receipt. [Live Pi journey payment](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet)
+The first live TRK-072 pass transferred 0.01 test USDC from the wholesaler to the Pi carrier at finalized devnet slot 529754883. Solana recorded the account setup and token transfer. The payment provider associates that transfer with the reference `cold-relay-pi-20261205-PI-072`. On a later history request, **Sent this run** shows zero and the trace links to that original receipt. [Live Pi journey payment](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet)
 
 | Live role | Solana devnet public address |
 | --- | --- |
