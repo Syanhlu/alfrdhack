@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#182822">
+  <title>Fleet monitor · Cold Relay</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap mast-inner">
+    <a href="#main" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
+    <span class="divider"></span><span class="mast-section">Operations console</span>
+    <span class="network"><i></i>Solana devnet</span>
+  </div>
+</header>
+<main id="main" class="wrap">
+  <div class="page-heading"><div><p class="eyebrow">Cold chain operations</p><h1>Fleet monitor</h1></div><div class="feed-label"><b></b> Simulated carrier feed</div></div>
+  <section class="metrics" aria-label="Fleet summary">
+    <div class="metric"><span class="metric-icon fleet" aria-hidden="true">▤</span><div><span>Active shipments</span><strong id="count-all">–</strong></div></div>
+    <div class="metric"><span class="metric-icon warm" aria-hidden="true">↗</span><div><span>Temperature alerts</span><strong id="count-warm">–</strong></div></div>
+    <div class="metric"><span class="metric-icon stale" aria-hidden="true">◷</span><div><span>Stale feeds</span><strong id="count-stale">–</strong></div></div>
+  </section>
+  <div class="workspace">
+    <aside class="panel fleet-panel" aria-labelledby="fleet-title">
+      <div class="panel-heading"><h2 id="fleet-title">Shipments</h2><span class="small-tag" id="fleet-count"></span></div>
+      <div class="shipments" id="shipments"></div>
+      <p class="fleet-foot" id="snapshot"></p>
+    </aside>
+    <div class="detail" id="detail">
+      <section class="panel chart-card" aria-labelledby="trip-title">
+        <div class="trip-head"><div><p class="eyebrow" id="trip-id"></p><h2 id="trip-title"></h2><p class="route" id="route"></p></div><span id="trip-state"></span></div>
+        <div class="chart-top"><div><p class="field-label">Last temperature</p><strong id="temperature" class="temperature"></strong></div><div class="range"><span class="field-label">Target range</span><b id="range"></b></div></div>
+        <div class="plot"><canvas id="history" role="img" aria-label="Shipment temperature history"></canvas></div>
+        <div class="legend"><span><i class="line-key"></i>Return-air temperature</span><span><i class="range-key"></i>Target range</span><time id="reading-at"></time></div>
+      </section>
+      <section class="panel action-card" aria-labelledby="agent-title">
+        <div class="action-icon" aria-hidden="true">✦</div><div class="action-body"><h2 id="agent-title">Agent assessment</h2><p id="assessment"></p><div id="agent-actions" class="row-actions"></div></div>
+      </section>
+      <section class="panel access-card" aria-labelledby="access-title">
+        <div class="action-icon chain-icon" aria-hidden="true">⇄</div><div class="action-body"><h2 id="access-title">Trip access</h2><p id="access-status" aria-live="polite"></p><div id="access-actions" class="row-actions"></div></div>
+      </section>
+    </div>
+  </div>
+</main>
+<dialog id="dialog"><form method="dialog"><div class="dialog-top"><h2 id="dialog-title"></h2><button class="close" aria-label="Close dialog">×</button></div></form><div id="dialog-body"></div></dialog>
+<div class="sr-only" id="notice" aria-live="polite"></div>
+</body>
+</html>
