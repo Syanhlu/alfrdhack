@@ -11,8 +11,10 @@
   <link rel="stylesheet" href="/journey-verifier.css">
   <link rel="stylesheet" href="/live-fleet.css">
   <link rel="stylesheet" href="/fleet-map.css">
+  <link rel="stylesheet" href="/fleet-memos.css">
   <script type="module" src="/app.js"></script>
   <script type="module" src="/fleet-map.js"></script>
+  <script type="module" src="/fleet-memos.js"></script>
 </head>
 <body>
 <a class="skip-to-content" href="#main">Skip to fleet request</a>
@@ -20,7 +22,7 @@
   <div class="wrap mast-inner">
     <a href="#main" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
     <nav class="mast-nav" aria-label="Workspace">
-      <a href="#live-fleet">Live fleet</a><a href="#receiving-case">Journey replay</a><a href="#agent-console">Agent</a>
+      <a href="#live-fleet">Live fleet</a><a href="#fleet-memos">Wallets</a><a href="#receiving-case">Journey replay</a><a href="#agent-console">Agent</a>
     </nav>
     <span class="network"><i></i>Solana devnet</span>
   </div>
@@ -48,12 +50,13 @@
         <div id="live-readings"><p>Readings appear when the Pi answers.</p></div>
       </section>
     </div>
+    <section id="fleet-memos" aria-label="Solana wallet messages"></section>
     <section class="live-trace" aria-labelledby="live-trace-heading">
       <div class="live-section-head"><h2 id="live-trace-heading">Request trace</h2><span id="live-request-id"></span></div>
       <p id="trace-idle">Run a request to follow its payment, sensor calls and log entry.</p>
       <div id="trace-overview" hidden>
         <div class="trace-metrics">
-          <div><span>Total time</span><strong id="trace-total">0 ms</strong><small id="trace-time-note"></small></div>
+          <div><span>Total time</span><strong id="trace-total">0.00 s</strong><small id="trace-time-note"></small></div>
           <div><span>Sent this run</span><strong id="trace-amount"></strong><small id="trace-payment-state"></small></div>
         </div>
         <p id="trace-transfer" hidden><span>Payment reference (SDP)</span> <code id="trace-provider-ref"></code> <a id="trace-receipt" target="_blank" rel="noopener noreferrer" hidden>View devnet transfer ↗</a></p>

@@ -1,3 +1,4 @@
+import { piOrigin } from '../lib/pi-origin.mjs';
 import { randomUUID } from 'node:crypto';
 import { verifyCarrierResponse } from '../carrier/protocol.mjs';
 import { getReceipt, payer, piCarrierWallet, piJourneyId, price } from '../lib/payments.mjs';
@@ -6,11 +7,6 @@ import { readPiStream, matchesSignedProgress } from '../lib/pi-stream.mjs';
 import { fleetRoutes } from '../public/fleet-routes.mjs';
 
 const elapsed = start => Math.round(performance.now() - start);
-function piOrigin() {
-  const url = new URL(process.env.STRAWBERRY_ORIGIN);
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw Error('Invalid carrier endpoint.');
-  return url.origin;
-}
 async function sendToPi(origin, path, body, token) {
   const r = await fetch(origin + '/v1/fleet/' + path, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),

@@ -8,13 +8,15 @@ The paid TRK-072 journey view reconstructs the preceding 40 seconds with the sam
 
 ## Service
 
-Install `carrier/server.mjs`, `carrier/protocol.mjs`, `carrier/sensor.mjs`, and `carrier/log.mjs` under `/opt/cold-relay/carrier` and `public/fleet-routes.mjs` under `/opt/cold-relay/public`. The unit uses Node 18 or newer from `/usr/bin/node`. Configure these in `/etc/cold-relay/strawberry.env` with owner root and mode 0600.
+Install `carrier/server.mjs`, `carrier/protocol.mjs`, `carrier/sensor.mjs`, `carrier/log.mjs`, `carrier/memo-exchange.mjs`, `carrier/memo-chain.mjs`, and `carrier/solana-rpc.mjs` under `/opt/cold-relay/carrier`. Install `public/fleet-routes.mjs` and `public/fleet-memo-codec.mjs` under `/opt/cold-relay/public`. The unit uses `/usr/bin/node` (tested with Node 24). Configure these in `/etc/cold-relay/strawberry.env` with owner root and mode 0600.
 
 | Setting | Value |
 | --- | --- |
 | `STRAWBERRY_TOKEN` | Random bearer secret of at least 32 characters, shared with the Vercel backend |
 | `STRAWBERRY_SIGNING_KEY` | Pi’s Ed25519 private report key, base64 PKCS8 DER |
 | `PI_CARRIER_WALLET` | Carrier settlement wallet’s public Solana devnet address |
+| `MEMO_AGENT_SIGNING_KEY` | Optional. Devnet request signer for the public memo demo, base64 PKCS8 Ed25519 |
+| `MEMO_CARRIER_SIGNING_KEY` | Optional. Separate devnet reply signer, same format |
 | `STRAWBERRY_PORT` | Optional, defaults to 18765 |
 
 Install `cold-relay-strawberry.service` in `/etc/systemd/system/`. Run `systemctl daemon-reload` and `systemctl enable --now cold-relay-strawberry`. The process listens on `127.0.0.1`. The HTTPS ingress on the Pi should forward to that loopback port. Check it locally with `curl -fsS http://127.0.0.1:18765/health`. Keep the report signing key on the Pi. Give Vercel the matching base64 SPKI public key. Wallet creation and settlement use the fleet backend’s separate Solana credentials.
@@ -30,3 +32,9 @@ The web dashboard requests `application/x-ndjson; version=3` from the gateway. T
 After verifying the pinned key and interpreting the readings, the gateway POSTs `{requestId, signature, summary}` to `/v1/fleet/log` using the same token. A matching issued response is required. The Pi returns `{requestId, loggedAt}` after flushing one agent log entry to disk. An identical recent log retry returns its original receipt, including after a restart. Service state is stored in `/var/lib/cold-relay-strawberry/agent.jsonl`, rotated at 2 MiB with one previous file. The systemd unit creates this directory for its private service user.
 
 These wall-clock readings carry a Pi signature. The historical on-chain fingerprints belong to the receiving desk’s simulated delivery replay.
+
+## On-chain fleet messages
+
+Supply both optional memo keys to enable this demo. Keep each key on the Pi and fund its wallet with a fixed amount of test SOL for fees. The hosted demo started with 0.005 test SOL per signer. Only an explicit `POST /v1/fleet/memos` with `{"action":"publish"}` starts an exchange. An authenticated GET returns its progress. All visitors share the current job, with a 90-second cooldown from its start. The regular ten-minute watch sends no memo transactions.
+
+The Pi saves signed transaction bytes to `memo-exchange.json` in its service state directory before broadcasting. On restart it resumes an interrupted job using those same bytes. Each confirmed receipt must contain the exact signed transaction and report a successful outcome. The carrier polls the sensors after decoding the confirmed request. The agent releases the 50 readings after reassembling all confirmed reply parts and checking their shared digest.

@@ -6,6 +6,10 @@ Cold Relay connects a wholesaler’s fleet agent to a Raspberry Pi acting as a s
 
 Choose **Start 10-minute watch** for repeated free snapshots of the 50 trucks. The first scan starts immediately. The dashboard requests another roughly every six seconds and updates when the Pi's signed readings arrive. Select a truck on the map to follow its temperature and door state. You can stop the watch early. Each refresh uses the existing carrier connection, so the watch makes zero Solana transfers and incurs zero network fees. The paid journey pass is a separate action.
 
+For an on-chain snapshot, open **Wallet messages** and click **Send fleet request on devnet**. The agent signs a request to the carrier, the Pi reads the confirmed request and polls the 50 simulated trucks, and the carrier signs the reply. Select a part to see the hex and its Solana Explorer receipt. The codec packs the readings as binary fields before converting them to hex. Each memo holds at most 400 ASCII bytes, including its exchange ID, part number, count and integrity hash. The full 50-truck exchange uses one request and seven reply memos.
+
+Each part transfers **0 SOL** and pays a devnet network fee from its sender’s dedicated message wallet. Eight parts at 5,000 lamports each cost **0.00004 test SOL** in total. The dashboard reports the actual confirmed fees. Each message wallet initially had 0.005 test SOL, with no automatic top-ups. Visitors share one publishing job and one new exchange per 90 seconds. The six-second watch and the USDC journey pass use their existing paths. Hex memos expose the simulated data publicly on devnet.
+
 The map moves automatically along approximate freight corridors in England, Scotland, Wales and Northern Ireland. The demo compresses roughly 100 km of travel into one minute. Trucks return on the same corridor after reaching a depot. The map and the Pi share a route clock, so each signed sample records the simulated position at the moment the Pi polled that truck.
 
 1. Click **Request fleet readings**, or type **Check all trucks** in the fleet agent. Open **Request trace** to see the message sent to the Pi. The Pi polls up to ten truck sensors at once. Expand a truck to see the request, reply and measured time in milliseconds.
@@ -19,7 +23,7 @@ The first live TRK-072 pass transferred 0.01 test USDC from the wholesaler to th
 | Wholesaler’s agent pays | [ASmPZd6aypgJXjvjisr75w1btmKGbbZLZrG9L2hYKZTN](https://explorer.solana.com/address/ASmPZd6aypgJXjvjisr75w1btmKGbbZLZrG9L2hYKZTN?cluster=devnet) |
 | Strawberry carrier receives | [EsuMJ5EPjwcoYtDao7ugEN8nCkm4fYsBfhZZE2gm21tw](https://explorer.solana.com/address/EsuMJ5EPjwcoYtDao7ugEN8nCkm4fYsBfhZZE2gm21tw?cluster=devnet) |
 
-The live pass has its own purchase reference, `PI-072`. All visitors use the same demo buyer. Solana records the payment. The Pi uses a separate Ed25519 key to sign measurements and keeps its agent log on its own disk. Its 60-second simulation cycle represents two distinct trailer conditions. The paid history reconstructs recent values from that simulator. [Pi service and protocol](carrier/README.md)
+The live pass has its own purchase reference, `PI-072`. All visitors use the same demo buyer. Solana records the payment. The Pi uses a separate Ed25519 key to sign measurements and keeps its agent log on its own disk. Its ten-minute simulation cycle represents two distinct trailer conditions. The paid history reconstructs recent values from that simulator. [Pi service and protocol](carrier/README.md)
 
 ## Try the archived journey replay
 

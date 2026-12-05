@@ -2,9 +2,11 @@ import { createServer } from 'node:http';
 import { createHash, createPrivateKey, createPublicKey, randomInt, sign, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { maxRequestAgeMs, sensorIdFor, sensorMessageFor, validRequest, validWalletAddress } from './protocol.mjs';
+import { maxRequestAgeMs, sensorIdFor, sensorMessageFor, validRequest, validWalletAddress, verifyCarrierResponse } from './protocol.mjs';
 import { openAgentLog } from './log.mjs';
 import { readSensor } from './sensor.mjs';
+import { memoSigner } from './memo-chain.mjs';
+import { openMemoDesk } from './memo-exchange.mjs';
 
 const maxBytes = 2048;
 const digest = text => createHash('sha256').update(text).digest();
@@ -13,7 +15,7 @@ const reply = (res, status, data) => {
   res.end(JSON.stringify(data));
 };
 
-export function createCarrierServer({ token, signingKey, settlementWallet, stateDir, sensor = readSensor, clock = Date.now, waitForSensor = tripId => sleep(tripId === 'TRK-071' ? randomInt(350, 651) : randomInt(550, 901)) }) {
+export function createCarrierServer({ token, signingKey, settlementWallet, stateDir, memoKeys, sensor = readSensor, clock = Date.now, waitForSensor = tripId => sleep(tripId === 'TRK-071' ? randomInt(350, 651) : randomInt(550, 901)) }) {
   if (typeof token !== 'string' || token.length < 32) throw Error('STRAWBERRY_TOKEN must contain at least 32 characters');
   if (!validWalletAddress(settlementWallet)) throw Error('Expected a Solana PI_CARRIER_WALLET');
   const log = openAgentLog(stateDir, clock);
@@ -69,12 +71,21 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     return entry.envelope;
   }
 
+  const memos = memoKeys && openMemoDesk({stateDir,agent:memoSigner(memoKeys.agent),carrier:memoSigner(memoKeys.carrier),
+    async readFleet(request) {
+      if (!validRequest(request,clock())) throw Error('The confirmed sensor request expired before polling.');
+      const envelope = await acquire({request},time(),performance.now(),()=>{});
+      return verifyCarrierResponse(envelope,request,publicKey,clock()).readings;
+    }});
   return createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
     if (req.url === '/health' && req.method === 'GET') return reply(res, 200, { service: 'strawberry-pi', status: 'ok' });
     const stream = req.url === '/v1/fleet/read-stream';
-    if (!stream && !['/v1/fleet/read','/v1/fleet/log'].includes(req.url)) return reply(res, 404, { message: 'Unknown route.' });
-    if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return reply(res, 405, { message: 'Use POST.' }); }
+    const memoRoute = req.url === '/v1/fleet/memos';
+    if (!stream && !memoRoute && !['/v1/fleet/read','/v1/fleet/log'].includes(req.url)) return reply(res, 404, { message: 'Unknown route.' });
+    if (req.method !== 'POST' && !(memoRoute && req.method === 'GET')) { res.setHeader('Allow', memoRoute?'GET, POST':'POST'); return reply(res, 405, { message: 'Unsupported method.' }); }
     if (!timingSafeEqual(bearer, digest(req.headers.authorization || ''))) return reply(res, 401, { message: 'Unauthorised.' });
+    if (memoRoute && !memos) return reply(res,503,{message:'The devnet message wallets are unavailable.'});
+    if (memoRoute && req.method === 'GET') return reply(res,200,memos.snapshot());
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { message: 'Use application/json.' });
 
     const arrivalTick = performance.now();
@@ -90,6 +101,11 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
       request = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     } catch { return reply(res, 400, { message: 'Invalid JSON.' }); }
 
+    if (memoRoute) {
+      if (request?.action!=='publish' || Object.keys(request).length!==1) return reply(res,400,{message:'Expected a fleet memo request.'});
+      try {return reply(res,202,memos.start());}
+      catch {return reply(res,503,{message:'The memo exchange could not start.'});}
+    }
     if (req.url === '/v1/fleet/log') {
       const { status, data } = log.record(request, recent);
       return reply(res, status, data);
@@ -141,6 +157,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.STRAWBERRY_PORT || 18765);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid STRAWBERRY_PORT');
   const server = createCarrierServer({ token: process.env.STRAWBERRY_TOKEN, signingKey: process.env.STRAWBERRY_SIGNING_KEY,
-    settlementWallet: process.env.PI_CARRIER_WALLET, stateDir: process.env.STATE_DIRECTORY || '/var/lib/cold-relay-strawberry' });
+    settlementWallet: process.env.PI_CARRIER_WALLET, stateDir: process.env.STATE_DIRECTORY || '/var/lib/cold-relay-strawberry',
+    memoKeys:process.env.MEMO_AGENT_SIGNING_KEY && process.env.MEMO_CARRIER_SIGNING_KEY ?
+      {agent:process.env.MEMO_AGENT_SIGNING_KEY,carrier:process.env.MEMO_CARRIER_SIGNING_KEY} : undefined });
   server.listen(port, '127.0.0.1', () => console.log('Strawberry carrier listening on 127.0.0.1:' + port));
 }
