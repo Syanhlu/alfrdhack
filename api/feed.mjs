@@ -16,7 +16,7 @@ export default async function feed(req, res) {
   } catch {
     return res.status(503).json({ message: 'Unable to check the trip receipt. Try again shortly.' });
   }
-  if (receipt?.status !== 'confirmed') {
+  if (receipt?.status !== 'confirmed' && receipt?.status !== 'included') {
     const pending = receipt?.status === 'pending';
     return res.status(pending ? 409 : 402).json({
       status: receipt?.status ?? 'locked',

@@ -11,7 +11,7 @@ function fixture(overrides = {}) {
     getSelected: () => trips[0], getTrips: () => trips, select: () => {}, onReceipt: () => {},
     fetchTrips: async () => trips,
     receipt: async id => ({ tripId: id, status: 'locked' }),
-    buy: async id => paid(id),
+    review: async () => true, buy: async id => paid(id),
     chain: async () => proof,
     verify: async id => trips.find(trip => trip.id === id),
     draft: (trip, receipt) => ({ subject: trip.id, draft: trip.carrier + (receipt ? ' paid' : '') }),
@@ -40,7 +40,7 @@ test('an explicit purchase targets the requested trip, pays once and verifies bo
 });
 
 test('selected trip and cargo aliases work, buy reuses an existing and independently checked receipt', async () => {
-  for (const cmd of ['Buy the selected truck’s report', 'Buy the strawberry report', 'Purchase trip access for TRK-042']) {
+  for (const cmd of ['Buy the selected truck’s report', 'Purchase trip access for TRK-042']) {
     const f = fixture({ receipt: async id => paid(id) });
     assert.match((await f.run(cmd)).message, /existing receipt/);
     assert.equal(f.count('buy'), 0);
@@ -119,4 +119,16 @@ test('a temporarily empty lookup after a disconnected purchase preserves pending
   assert.equal(f.count('buy'), 1);
   assert.equal(f.calls.filter(([n]) => n === 'onReceipt').at(-1)[2].status, 'pending');
   assert.match(result.message, /unconfirmed/);
+});
+
+
+test('operator can cancel a reviewed purchase and included carriers require no payment', async () => {
+  const stopped = fixture({ review: async () => false });
+  assert.equal((await stopped.run('Buy the report for truck 72')).cancelled, true);
+  assert.equal(stopped.count('buy'), 0);
+  const included = fixture({ receipt: async id => ({ tripId: id, status: 'included' }) });
+  assert.equal((await included.run('Buy the report for truck 71')).verifiedTrip.id, 'TRK-071');
+  assert.equal(included.count('buy') + included.count('review') + included.count('chain'), 0);
+  await stopped.run('Buy the strawberry report');
+  assert.equal(stopped.count('review'), 1);
 });

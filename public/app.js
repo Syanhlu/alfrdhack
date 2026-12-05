@@ -1,5 +1,6 @@
 import { makeAgentRunner } from './agent-runner.js';
 import { mountAgentConsole } from './agent-ui.js';
+import { mountReceiving, reviewReport } from './receiving.js';
 
 const carrierPublicKey = 'MCowBQYDK2VwAyEASIKNTBKDSb2sqajpP2ggd7vDfHMCkKPPBNyuaE9WTDs=';
 const $ = id => document.getElementById(id);
@@ -94,7 +95,7 @@ function drawChart() {
   const max = Math.ceil(Math.max(t.range[1], ...samples.map(s => s.temp)) + 1);
   const y = temp => bottom - (temp - min) / (max - min) * (bottom - top);
   const first = Date.parse(samples[0].at), last = Date.parse(samples.at(-1).at);
-  const x = at => l + (Date.parse(at) - first) / (last - first || 1) * (r - l);
+  const x = at => last === first ? (l + r) / 2 : l + (Date.parse(at) - first) / (last - first) * (r - l);
   ctx.fillStyle = '#eaf2df';
   ctx.fillRect(l, y(t.range[1]), r - l, y(t.range[0]) - y(t.range[1]));
   ctx.font = '9px ui-monospace, monospace';
@@ -114,10 +115,10 @@ function drawChart() {
   ctx.beginPath();
   samples.forEach((s, i) => i === 0 ? ctx.moveTo(x(s.at), y(s.temp)) : ctx.lineTo(x(s.at), y(s.temp)));
   ctx.stroke();
-  ctx.beginPath(); ctx.arc(r, y(latest(t)), 4, 0, 2 * Math.PI); ctx.fillStyle = '#275743'; ctx.fill();
+  ctx.beginPath(); ctx.arc(x(samples.at(-1).at), y(latest(t)), 4, 0, 2 * Math.PI); ctx.fillStyle = '#275743'; ctx.fill();
   const marks = [...new Set([0, Math.floor((samples.length - 1) / 2), samples.length - 1])];
   marks.forEach((i, index) => {
-    ctx.textAlign = index === 0 ? 'left' : index === marks.length - 1 ? 'right' : 'center';
+    ctx.textAlign = marks.length === 1 ? 'center' : index === 0 ? 'left' : index === marks.length - 1 ? 'right' : 'center';
     ctx.fillStyle = '#69766c'; ctx.fillText(utc(samples[i].at), x(samples[i].at), h - 9);
   });
   canvas.setAttribute('aria-label', t.cargo + ' return-air temperature from ' + samples[0].temp + ' to ' + latest(t) + ' degrees Celsius, last measured at ' + utc(t.sampledAt) + ' UTC.');
@@ -178,13 +179,14 @@ function draftMessage(t, receipt = access.get(t.id)) {
       + '\n\nCould you confirm the current conditions and the action taken?\n\nThank you.'),
   };
 }
-function showDraft(t) {
+function showDraft(t, receivingDraft) {
   const body = openDialog('Carrier email draft');
   body.append(element('p', 'Review and edit this draft before contacting ' + t.carrier + '.'));
-  const message = draftMessage(t);
+  const message = receivingDraft || draftMessage(t);
+  const draftKey = incidentKey(t) + (receivingDraft ? message.subject : '');
   const subj = input(body, 'Subject', message.subject, false);
-  const draft = input(body, 'Message', message.draft, true);
-  draft.addEventListener('input', () => drafts.set(incidentKey(t), draft.value));
+  const draft = input(body, 'Message', drafts.get(draftKey) ?? message.draft, true);
+  draft.addEventListener('input', () => drafts.set(draftKey, draft.value));
   const actions = element('div', undefined, 'row-actions');
   const copy = button('Copy draft', async () => {
     try { await navigator.clipboard.writeText('Subject: ' + subj.value + '\n\n' + draft.value); copy.textContent = 'Copied'; }
@@ -226,7 +228,10 @@ function renderAccess() {
   let text;
   if (!online) text = 'Preview data. Connect the carrier service to purchase access and verify a Solana receipt.';
   else if (inFlight.has(id)) text = 'Checking trip access…';
-  else if (a?.status === 'confirmed') {
+  else if (current().accessMode === 'included') {
+    text = verified.has(id) ? 'The included carrier history passed the signature check.' : 'This carrier includes the signed history with freight.';
+    if (!verified.has(id)) actions.append(button('Open included history', () => askAgent('Verify the report for ' + id), true));
+  } else if (a?.status === 'confirmed') {
     text = 'Trip payment confirmed on Solana devnet. ' + (verified.has(id) ? 'All 12 readings passed the carrier signature check.' : 'Verify the signed report to see all 12 readings.');
     const href = receiptUrl(a);
     if (href) {
@@ -307,7 +312,7 @@ async function fetchTrips() {
     return trip;
   });
   if (!trips.some(t => t.id === selected)) selected = trips[0].id;
-  asOf = data.asOf; online = true; render();
+  asOf = data.asOf; online = true; receiving.load(data.trips); render();
   return trips;
 }
 function askAgent(text) {
@@ -315,18 +320,23 @@ function askAgent(text) {
   document.getElementById('agent-console')?.scrollIntoView({ block: 'start' });
 }
 
-const run = makeAgentRunner({
+const runTrip = makeAgentRunner({
   getSelected: current, getTrips: () => trips, fetchTrips,
   receipt: readReceipt, buy: buyTrip, chain: loadProof, verify: verifyFeed, draft: draftMessage,
   onReceipt: showReceipt,
+  review: (id, receipt) => reviewReport(trips.find(t => t.id === id), receipt),
   select(id) {
     if (trips.some(t => t.id === id) && selected !== id) { selected = id; render(); }
   },
 });
-const agentConsole = mountAgentConsole({ run });
+const receiving = mountReceiving({ submit: text => agentConsole.submit(text), runTrip, openDraft: showDraft });
+const agentConsole = mountAgentConsole({
+  run: (text, emit) => receiving.commandIsCase(text) ? receiving.investigate(text, emit) : runTrip(text, emit),
+  onBusy: receiving.setConsoleBusy,
+});
 render();
 new ResizeObserver(drawChart).observe($('history'));
 try {
   await fetchTrips();
-  if (!access.size) await agentConsole.submit('Look up the receipt for truck 42', { automatic: true });
-} catch { /* The static fleet preview remains usable if the service is offline. */ }
+  await refreshAccess(selected);
+} catch { receiving.load([]); }

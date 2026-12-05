@@ -13,6 +13,11 @@ const escapeRegex = word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function interpret(input, trips, selected) {
   let text = String(input ?? '').toLowerCase().trim().replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
+  if (/\b(strawberry|strawberries|berries)\b/.test(text)
+      && trips.filter(t => t.cargo.toLowerCase() === 'strawberries').length > 1
+      && !/\b(?:truck|trk|trip|shipment)[ #-]*0*\d+\b/.test(text)) {
+    return { message: 'Several trucks carry strawberries. Name a truck number, or ask which strawberry load to inspect first.' };
+  }
   const ids = new Set();
   function mark(id) {
     ids.add(id);
@@ -31,7 +36,8 @@ function interpret(input, trips, selected) {
   const id = [...ids][0] || selected.id;
   const buyText = text.replace(/ and (?:then )?(?:draft|prepare|write) (?:a |the )?carrier (?:email|message)[.!]?$/, '');
   if (buyForm.test(buyText) && ids.size === 1 && !fleet) return { task: 'buy', id, withDraft: text !== buyText };
-  if (/\b(price|cost|fee|much)\b/.test(text)) return { message: 'A trip report costs ' + price + ' once. Reading it again uses the original receipt.' };
+  if (/\b(price|cost|fee|much)\b/.test(text)) return { message: trips.find(t => t.id === id)?.accessMode === 'included'
+    ? id + ' includes the signed history with freight.' : 'A paid report costs ' + price + ' once. Reading it again uses the original receipt.' };
   if (/\b(receipt|payment status|transaction|did .*pay|already paid)\b/.test(text)) return fleet ? { message: 'Which truck’s payment receipt should I look up?' } : { task: 'receipt', id };
   if (buyVerb.test(text)) return { message: 'No purchase was made. To spend demo funds, name one trip in a direct instruction, such as “Buy the report for truck 42”.' };
   if (/\b(send|mail it)\b/.test(text)) return { message: 'I can prepare a carrier email for review. Ask me to draft one for a truck.' };
@@ -95,11 +101,29 @@ export function makeAgentRunner(deps) {
         }
         return receipt;
       }
-      start('wallet', 'Looking up the trip receipt', 'GET /api/access · ' + id);
+      if (deps.getTrips().find(t => t.id === id)?.accessMode === 'included') {
+        start('carrier', 'Checking included access', 'GET /api/access · ' + id);
+      } else {
+        start('wallet', 'Looking up the trip receipt', 'GET /api/access · ' + id);
+      }
       let receipt = remember(await deps.receipt(id));
       let submitted = false;
       let reused = receipt.status === 'confirmed';
       done('Receipt lookup complete', receipt.status);
+      if (receipt.status === 'included') {
+        if (task === 'receipt') return finish(id + ' includes the history with freight. No payment is due.');
+        start('report', 'Opening the included carrier history', 'Checking the carrier signature. No payment is due.');
+        const report = await deps.verify(id);
+        if (report?.id !== id) throw Error('The carrier history belongs to another truck.');
+        done('Included carrier history verified', report.samples.length + ' readings');
+        const email = withDraft ? await deps.draft(report) : {};
+        return finish('Opened the included history for ' + id + '. ' + describe(report), { ...email, verifiedTrip: report });
+      }
+      if (task === 'buy' && ['locked', 'confirmed'].includes(receipt.status)) {
+        start('agent', 'Waiting for operator review', receipt.status === 'confirmed' ? 'Existing receipt · no additional charge' : 'Maximum data price ' + price);
+        if (!await deps.review(id, receipt)) return finish('Review cancelled. No payment was requested.', { cancelled: true });
+        done('Operator approved report access');
+      }
       if (receipt.status === 'locked' && task === 'buy') {
         start('wallet', 'Requesting the trip payment', 'POST /api/access · buyer → carrier · ' + price);
         submitted = true;
@@ -131,7 +155,7 @@ export function makeAgentRunner(deps) {
           }
           event('wallet', 'pending', 'Receipt is still pending', pendingMessage);
         }
-        if (receipt.status === 'pending' || receipt.status === 'locked') return { message: pendingMessage, explorerUrl };
+        if (receipt.status === 'pending' || receipt.status === 'locked') return { message: pendingMessage, explorerUrl, recheck: true };
       }
       if (receipt.status === 'locked') return finish('No purchase is recorded for ' + id + '. To unlock its report, ask “Buy the report for ' + id + '”.');
       if (receipt.status !== 'confirmed' || !explorerUrl) throw Error(receipt.message || 'A confirmed payment receipt is unavailable.');
@@ -141,7 +165,7 @@ export function makeAgentRunner(deps) {
       if (proof.status === 'pending') {
         const pending = 'The payment service has recorded the purchase. Solana’s finalized transaction is still unavailable. Check the receipt again.';
         event('chain', 'pending', 'Awaiting finalized proof', pending, explorerUrl);
-        return { message: pending, explorerUrl };
+        return { message: pending, explorerUrl, recheck: true };
       }
       if (proof.status !== 'finalized' || !Number.isSafeInteger(proof.slot) || proof.buyerDebit !== '0.01' || proof.carrierCredit !== '0.01') throw Error('The on-chain balances did not match the expected trip purchase.');
       const fee = Number.isSafeInteger(proof.feeLamports) ? ' · fee ' + proof.feeLamports + ' lamports' : '';
@@ -161,14 +185,14 @@ export function makeAgentRunner(deps) {
       const result = summary + ' The carrier signature verified. ' + describe(report);
       if (withDraft) {
         start('agent', 'Drafting carrier email', report.carrier);
-        return finish(result + ' A carrier email is ready for review.', await deps.draft(report, receipt));
+        return finish(result + ' A carrier email is ready for review.', { ...await deps.draft(report, receipt), verifiedTrip: report });
       }
-      return finish(result);
+      return finish(result, { verifiedTrip: report });
     } catch (error) {
       const why = error instanceof Error ? error.message : 'The service could not complete this action.';
       const message = paymentRecorded ? 'The payment has a receipt. ' + why : outcomeUncertain ? why + ' ' + pendingMessage : why;
       event(active, 'error', 'Action stopped', message, explorerUrl);
-      return { message, explorerUrl };
+      return { message, explorerUrl, recheck: paymentRecorded || outcomeUncertain };
     }
   };
 }

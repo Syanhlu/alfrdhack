@@ -28,7 +28,7 @@ function textNode(tag, text, className) {
   return el;
 }
 
-export function mountAgentConsole({ run }) {
+export function mountAgentConsole({ run, onBusy }) {
   const form = byId('agent-form');
   const input = byId('agent-command');
   const result = byId('agent-response');
@@ -78,7 +78,7 @@ export function mountAgentConsole({ run }) {
   async function submit(text, { automatic = false } = {}) {
     const command = String(text ?? '').trim();
     if (!command || busy) return;
-    busy = true;
+    busy = true; onBusy?.(true);
     byId('agent-submit').disabled = true;
     input.readOnly = true;
     for (const btn of shortcuts) btn.disabled = true;
@@ -202,7 +202,7 @@ export function mountAgentConsole({ run }) {
       byId('agent-submit').disabled = false;
       input.readOnly = false;
       for (const btn of shortcuts) btn.disabled = false;
-      busy = false;
+      busy = false; onBusy?.(false);
     }
   }
 

@@ -4,21 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#182822">
-  <title>Fleet monitor · Cold Relay</title>
+  <title>Receiving desk · Cold Relay</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/agent.css">
+  <link rel="stylesheet" href="/receiving.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
+<a class="skip-to-content" href="#main">Skip to receiving desk</a>
 <header class="mast">
   <div class="wrap mast-inner">
     <a href="#main" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
-    <span class="divider"></span><span class="mast-section">Operations console</span>
+    <nav class="mast-nav" aria-label="Workspace">
+      <a href="#receiving-case">Receiving</a><a href="#agent-console">Agent</a><a href="#fleet-overview">Fleet</a>
+    </nav>
     <span class="network"><i></i>Solana devnet</span>
   </div>
 </header>
-<main id="main" class="wrap">
-  <div class="page-heading"><div><p class="eyebrow">Cold chain operations</p><h1>Fleet monitor</h1></div><div class="feed-label"><b></b> Simulated carrier feed</div></div>
+<main id="main" class="wrap" tabindex="-1">
+  <section id="receiving-case" aria-labelledby="desk-title">
+    <header class="desk-heading">
+      <div><h1 id="desk-title">Receiving desk</h1><p>New Covent Garden Market, London</p></div>
+      <div class="desk-datestamp"><time datetime="2026-12-05T12:00:00Z">5 Dec 2026 · 12:00 UTC</time><span>Simulated shipments</span></div>
+    </header>
+    <div class="receiving-layout">
+      <section class="arrival-manifest" aria-labelledby="arrivals-heading">
+        <h2 id="arrivals-heading">Incoming strawberries</h2>
+        <p>You receive fruit for a wholesaler. Two carriers are due five minutes apart and one inspection bay is free.</p>
+        <div id="receiving-loads"></div>
+      </section>
+      <section class="bay-desk" aria-labelledby="bay-heading">
+        <div class="bay-heading-row"><h2 id="bay-heading">First inspection</h2><a href="#agent-console">Agent activity ↓</a></div>
+        <p id="receiving-status" role="status" aria-live="polite">Loading arrival previews…</p>
+        <div id="receiving-actions"></div>
+      </section>
+    </div>
+    <div id="receiving-outcome" aria-live="polite"></div>
+    <div id="receiving-evidence"></div>
+  </section>
   <section class="agent-console" id="agent-console" aria-labelledby="console-title">
     <div class="command-panel">
       <div class="console-editor">
@@ -34,7 +57,7 @@
         </form>
         <div class="agent-shortcuts" aria-label="Suggested commands">
           <button type="button" data-command="Check all trucks">Check all trucks</button>
-          <button type="button" data-command="Buy the selected truck’s report">Buy report · 0.01 test USDC</button>
+          <button type="button" data-command="Buy the selected truck’s report">Review report access</button>
           <button type="button" data-command="Draft a carrier email">Draft carrier email</button>
         </div>
       </div>
@@ -69,6 +92,7 @@
       </details>
     </div>
   </section>
+  <h2 id="fleet-overview" class="fleet-overview-title">Fleet overview</h2>
   <section class="metrics" aria-label="Fleet summary">
     <div class="metric"><span class="metric-icon fleet" aria-hidden="true">▤</span><div><span>Active shipments</span><strong id="count-all">–</strong></div></div>
     <div class="metric"><span class="metric-icon warm" aria-hidden="true">↗</span><div><span>Temperature alerts</span><strong id="count-warm">–</strong></div></div>
@@ -96,6 +120,11 @@
     </div>
   </div>
 </main>
+<dialog id="receiving-review" aria-labelledby="review-heading">
+  <h2 id="review-heading">Review report access</h2>
+  <div id="review-details"></div>
+  <div class="review-actions"><button type="button" id="review-cancel" class="btn">Cancel</button><button type="button" id="review-confirm" class="btn primary">Confirm</button></div>
+</dialog>
 <dialog id="dialog"><form method="dialog"><div class="dialog-top"><h2 id="dialog-title"></h2><button class="close" aria-label="Close dialog">×</button></div></form><div id="dialog-body"></div></dialog>
 <div class="sr-only" id="notice" aria-live="polite"></div>
 </body>

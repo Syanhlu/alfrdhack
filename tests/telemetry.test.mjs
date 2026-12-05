@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, webcrypto } from 'node:crypto';
+import { createHash, generateKeyPairSync, webcrypto } from 'node:crypto';
 import test from 'node:test';
 import { asOf, readingStatus, signedReport, trips } from '../lib/telemetry.mjs';
 
-test('the replay includes one warm, one normal, and one stale trip', () => {
+test('existing report payloads remain stable and the two receiving trips share a warm preview', () => {
   assert.deepEqual(trips.map(({ id, status }) => [id, status]), [
-    ['TRK-042', 'warm'], ['TRK-018', 'normal'], ['TRK-067', 'stale'],
+    ['TRK-042', 'warm'], ['TRK-018', 'normal'], ['TRK-067', 'stale'], ['TRK-071', 'warm'], ['TRK-072', 'warm'],
   ]);
+  const earlier = trips.filter(t => ['TRK-042', 'TRK-018', 'TRK-067'].includes(t.id));
+  assert.equal(createHash('sha256').update(JSON.stringify(earlier)).digest('hex'), '0f91a9ca33bfa41460926059295d7107c74249411a6728d10953de5a3786815d');
   for (const trip of trips) {
     assert.equal(trip.sampledAt, trip.samples.at(-1).at);
     assert.equal(trip.status, readingStatus(trip.samples.at(-1), trip.range));
