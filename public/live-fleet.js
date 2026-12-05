@@ -79,7 +79,7 @@ function reviewPass(receipt) {
   el('review-heading').textContent = 'Review live truck 72 pass';
   const copy = el('review-details');
   copy.replaceChildren(text('strong','TRK-072 · Strawberry carrier on Raspberry Pi'),
-    text('p', purchased ? 'Due now: 0 test USDC. The buyer already owns this pass.' : 'Due now: 0.01 test USDC on Solana devnet.'),
+    text('p', purchased ? 'The buyer paid 0.01 test USDC for this pass. Due now: 0 test USDC.' : 'Due now: 0.01 test USDC on Solana devnet.'),
     text('p','The Pi reconstructs the last 40 seconds of simulated temperature and door readings for truck 72. Request more updates using the same pass.'));
   for (const [description,address] of [['Wholesaler’s payer wallet',receipt.payer],['Pi carrier’s receiving wallet',receipt.recipient]]) {
     const field = text('p',address); field.className = 'wallet-address'; copy.append(text('strong',description),field);
