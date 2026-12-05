@@ -132,3 +132,11 @@ test('operator can cancel a reviewed purchase and included carriers require no p
   await stopped.run('Buy the strawberry report');
   assert.equal(stopped.count('review'), 1);
 });
+
+test('a single journey pass covers updates and unsupported monitoring requests cannot spend', async () => {
+  const runner = fixture();
+  assert.match((await runner.run('What does truck 72 cost?')).message, /once through delivery/);
+  assert.match((await runner.run('What does truck 71 cost?')).message, /with freight/);
+  assert.match((await runner.run('Monitor truck 18 until delivery')).message, /71 and 72/);
+  assert.equal(runner.count('buy') + runner.count('review'), 0);
+});

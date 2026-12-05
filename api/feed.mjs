@@ -1,3 +1,4 @@
+import { batchCount, monitoredTrips, signedBatch } from '../lib/batches.mjs';
 import { getReceipt } from '../lib/payments.mjs';
 import { signedReport, trips } from '../lib/telemetry.mjs';
 
@@ -9,6 +10,12 @@ export default async function feed(req, res) {
   }
   const trip = trips.find(({ id }) => id === req.query.tripId);
   if (!trip) return res.status(404).json({ message: 'Unknown demo trip.' });
+
+  const batch = req.query.batch;
+  if (batch !== undefined && (!monitoredTrips.includes(trip.id) || typeof batch !== 'string'
+      || !/^[1-9]$/.test(batch) || Number(batch) > batchCount)) {
+    return res.status(400).json({ message: 'Unknown journey batch.' });
+  }
 
   let receipt;
   try {
@@ -24,7 +31,7 @@ export default async function feed(req, res) {
     });
   }
   try {
-    return res.status(200).json(signedReport(trip));
+    return res.status(200).json(batch === undefined ? signedReport(trip) : signedBatch(trip, Number(batch)));
   } catch {
     return res.status(503).json({ message: 'The carrier feed signing key is unavailable.' });
   }

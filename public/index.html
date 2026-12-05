@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/agent.css">
   <link rel="stylesheet" href="/receiving.css">
+  <link rel="stylesheet" href="/journey-verifier.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -25,21 +26,22 @@
   <section id="receiving-case" aria-labelledby="desk-title">
     <header class="desk-heading">
       <div><h1 id="desk-title">Receiving desk</h1><p>New Covent Garden Market, London</p></div>
-      <div class="desk-datestamp"><time datetime="2026-12-05T12:00:00Z">5 Dec 2026 · 12:00 UTC</time><span>Simulated shipments</span></div>
+      <div class="desk-datestamp"><time id="journey-clock" datetime="2026-12-05T12:00:00Z">5 Dec 2026 · 12:00 UTC</time><span>Journey replay · simulated shipments</span></div>
     </header>
     <div class="receiving-layout">
       <section class="arrival-manifest" aria-labelledby="arrivals-heading">
         <h2 id="arrivals-heading">Incoming strawberries</h2>
-        <p>You receive fruit for a wholesaler. Two carriers are due five minutes apart and one inspection bay is free.</p>
+        <p>Your wholesale team has one inspection bay and two strawberry loads due five minutes apart. This is your first delivery from Fenland.</p>
         <div id="receiving-loads"></div>
       </section>
       <section class="bay-desk" aria-labelledby="bay-heading">
-        <div class="bay-heading-row"><h2 id="bay-heading">First inspection</h2><a href="#agent-console">Agent activity ↓</a></div>
+        <div class="bay-heading-row"><h2 id="bay-heading">Monitor TRK-072</h2><a href="#agent-console">Agent activity ↓</a></div>
         <p id="receiving-status" role="status" aria-live="polite">Loading arrival previews…</p>
         <div id="receiving-actions"></div>
       </section>
     </div>
     <div id="receiving-outcome" aria-live="polite"></div>
+    <div id="journey-verification" hidden></div>
     <div id="receiving-evidence"></div>
   </section>
   <section class="agent-console" id="agent-console" aria-labelledby="console-title">
@@ -49,7 +51,7 @@
           <span class="console-mark" aria-hidden="true">⌁</span><h2 id="console-title">Fleet agent</h2>
           <span id="agent-state" class="agent-state">Ready</span>
         </div>
-        <p class="console-intro">Ask about a shipment, buy its signed report, or prepare a carrier email.</p>
+        <p class="console-intro">Ask about a shipment, monitor truck 72 until delivery, or prepare a carrier email.</p>
         <form id="agent-form" class="agent-form">
           <label class="sr-only" for="agent-command">Command for the fleet agent</label>
           <input id="agent-command" name="command" autocomplete="off" maxlength="400" required placeholder="Ask the fleet agent…">

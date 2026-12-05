@@ -1,0 +1,15 @@
+.journey-proof {margin:1.25rem 0;padding:1rem 0;border-block:1px solid #aebcaf;color:#20382c}
+.journey-proof[hidden], .journey-proof [hidden]{display:none}
+.journey-proof h3,.journey-proof h4{margin:0 0 .45rem}
+.proof-intro,.proof-audit p{max-width:78ch;margin:.25rem 0 1rem;line-height:1.5}
+.proof-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1.25rem;margin:1rem 0}
+.proof-groups details{border-top:1px solid #c5d0c4;padding:.45rem 0}
+.proof-groups summary{cursor:pointer;font-size:.9rem;line-height:1.5}
+.proof-groups summary small{display:block;margin-left:1rem;color:#52604f}
+.proof-groups small[data-state=finalized]{color:#175332}
+.proof-groups small[data-state=mismatch],.proof-groups small[data-state=unavailable]{color:#883d26}
+.proof-groups details p,.proof-groups details ul{margin:.6rem 0;font-size:.88rem}
+.proof-groups code{font-size:.8rem;overflow-wrap:anywhere}
+.proof-groups a{color:#20543c}
+.proof-audit{background:#e8efe2;border-left:3px solid #23533c;padding:1rem;margin-top:1rem}
+.proof-audit [role=status]{margin:.75rem 0 0;font-weight:600}

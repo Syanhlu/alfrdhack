@@ -35,9 +35,13 @@ function interpret(input, trips, selected) {
   if (ids.size > 1 || unknownTarget) return { message: 'Please name one listed truck, or ask me to check the whole fleet. No purchase was made.' };
   const id = [...ids][0] || selected.id;
   const buyText = text.replace(/ and (?:then )?(?:draft|prepare|write) (?:a |the )?carrier (?:email|message)[.!]?$/, '');
+  if (/\bmonitor\b.*\buntil delivery\b/.test(text)) {
+    return { message: 'Journey monitoring is available for trucks 71 and 72. Name one truck, for example “Monitor truck 72 until delivery”.' };
+  }
   if (buyForm.test(buyText) && ids.size === 1 && !fleet) return { task: 'buy', id, withDraft: text !== buyText };
   if (/\b(price|cost|fee|much)\b/.test(text)) return { message: trips.find(t => t.id === id)?.accessMode === 'included'
-    ? id + ' includes the signed history with freight.' : 'A paid report costs ' + price + ' once. Reading it again uses the original receipt.' };
+    ? id + ' includes monitoring through delivery with freight.' : trips.find(t => t.id === id)?.accessMode === 'paid' ? id + ' monitoring costs ' + price + ' once through delivery. New readings use the same purchase.'
+    : 'A paid report costs ' + price + ' once. Reading it again uses the original receipt.' };
   if (/\b(receipt|payment status|transaction|did .*pay|already paid)\b/.test(text)) return fleet ? { message: 'Which truck’s payment receipt should I look up?' } : { task: 'receipt', id };
   if (buyVerb.test(text)) return { message: 'No purchase was made. To spend demo funds, name one trip in a direct instruction, such as “Buy the report for truck 42”.' };
   if (/\b(send|mail it)\b/.test(text)) return { message: 'I can prepare a carrier email for review. Ask me to draft one for a truck.' };

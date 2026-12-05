@@ -2,7 +2,7 @@ import { makeAgentRunner } from './agent-runner.js';
 import { mountAgentConsole } from './agent-ui.js';
 import { mountReceiving, reviewReport } from './receiving.js';
 
-const carrierPublicKey = 'MCowBQYDK2VwAyEASIKNTBKDSb2sqajpP2ggd7vDfHMCkKPPBNyuaE9WTDs=';
+import { carrierPublicKey } from './carrier-key.js';
 const $ = id => document.getElementById(id);
 const labels = { warm: 'Too warm', cold: 'Too cold', normal: 'In range', stale: 'Stale feed' };
 const sampleEnd = new Date('2026-12-05T12:00:00Z');
@@ -229,8 +229,8 @@ function renderAccess() {
   if (!online) text = 'Preview data. Connect the carrier service to purchase access and verify a Solana receipt.';
   else if (inFlight.has(id)) text = 'Checking trip access…';
   else if (current().accessMode === 'included') {
-    text = verified.has(id) ? 'The included carrier history passed the signature check.' : 'This carrier includes the signed history with freight.';
-    if (!verified.has(id)) actions.append(button('Open included history', () => askAgent('Verify the report for ' + id), true));
+    text = verified.has(id) ? 'The included carrier history passed the signature check.' : 'This carrier includes signed journey monitoring with freight.';
+    actions.append(button('Monitor included shipment', () => askAgent('Monitor ' + id + ' until delivery'), true));
   } else if (a?.status === 'confirmed') {
     text = 'Trip payment confirmed on Solana devnet. ' + (verified.has(id) ? 'All 12 readings passed the carrier signature check.' : 'Verify the signed report to see all 12 readings.');
     const href = receiptUrl(a);
@@ -238,7 +238,8 @@ function renderAccess() {
       const link = element('a', 'View payment receipt ↗', 'btn-link');
       link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link);
     }
-    if (!verified.has(id)) actions.append(button('Verify signed feed', () => askAgent('Verify the report for ' + id), true));
+    if (current().accessMode) actions.append(button('Open journey monitoring', () => askAgent('Monitor ' + id + ' until delivery'), true));
+    else if (!verified.has(id)) actions.append(button('Verify signed feed', () => askAgent('Verify the report for ' + id), true));
   } else if (a?.status === 'pending') {
     text = a.message || 'Payment pending. Check the existing receipt before retrying.';
     actions.append(button('Check payment', () => askAgent('Look up the receipt for ' + id)));
@@ -247,7 +248,7 @@ function renderAccess() {
     actions.append(button('Check existing receipt', () => askAgent('Look up the receipt for ' + id)));
   } else {
     text = a?.message || 'A devnet payment buys access to this trip’s signed temperature feed.';
-    actions.append(button('Pay 0.01 test USDC', () => askAgent('Buy the report for ' + id), true), button('Check receipt', () => askAgent('Look up the receipt for ' + id)));
+    actions.append(button(current().accessMode ? 'Review journey pass' : 'Pay 0.01 test USDC', () => askAgent(current().accessMode ? 'Monitor ' + id + ' until delivery' : 'Buy the report for ' + id), true), button('Check receipt', () => askAgent('Look up the receipt for ' + id)));
   }
   $('access-status').textContent = text;
 }
@@ -317,7 +318,7 @@ async function fetchTrips() {
 }
 function askAgent(text) {
   agentConsole.submit(text);
-  document.getElementById('agent-console')?.scrollIntoView({ block: 'start' });
+  document.getElementById(receiving.commandIsCase(text) ? 'receiving-case' : 'agent-console')?.scrollIntoView({ block: 'start' });
 }
 
 const runTrip = makeAgentRunner({
@@ -329,7 +330,7 @@ const runTrip = makeAgentRunner({
     if (trips.some(t => t.id === id) && selected !== id) { selected = id; render(); }
   },
 });
-const receiving = mountReceiving({ submit: text => agentConsole.submit(text), runTrip, openDraft: showDraft });
+const receiving = mountReceiving({ submit: text => agentConsole.submit(text), runTrip, openDraft: showDraft, getSelected: current });
 const agentConsole = mountAgentConsole({
   run: (text, emit) => receiving.commandIsCase(text) ? receiving.investigate(text, emit) : runTrip(text, emit),
   onBusy: receiving.setConsoleBusy,
