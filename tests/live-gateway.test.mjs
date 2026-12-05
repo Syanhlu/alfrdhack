@@ -1,3 +1,4 @@
+import { sellerHeaders } from './seller-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateKeyPairSync } from 'node:crypto';
@@ -109,7 +110,7 @@ async function exercise(t, view, failure, version=2) {
     assert.ok(body.summary.length <= 512);
     return Response.json({requestId:failure === 'log' ? 'wrong' : body.requestId, loggedAt:new Date().toISOString()});
   });
-  await liveFleet({method:'POST',headers:{'content-type':'application/json',accept: version === 1 ? 'application/x-ndjson' : 'application/x-ndjson; version='+version},body:{view}},response);
+  await liveFleet({method:'POST',headers:{...sellerHeaders(t),'content-type':'application/json',accept: version === 1 ? 'application/x-ndjson' : 'application/x-ndjson; version='+version},body:{view}},response);
   assert.ok(response.ended);
   return { calls, frames, headers, response, issuedRequest };
 }

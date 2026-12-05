@@ -225,7 +225,7 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
     try { sessionStorage.setItem('cold-relay-pi-pass-pending', value ? '1' : '0'); } catch { /* Keep in memory. */ }
   };
   function refreshLabel() {
-    monitor.textContent = checking ? 'Recheck truck 72 payment' : paid ? 'Refresh truck 72 history' : 'Review truck 72 pass';
+    if (monitor) monitor.textContent = checking ? 'Recheck truck 72 payment' : paid ? 'Refresh truck 72 history' : 'Review truck 72 pass';
   }
   function wallets(info) {
     if (!moneyAddress(info.payer) || !moneyAddress(info.recipient) || info.payer === info.recipient) return false;
@@ -478,7 +478,8 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
     } finally {trace.stop(failure,gateway); running=false; refreshLabel();}
   }
   function refreshControls() {
-    scan.disabled=monitor.disabled=consoleBusy||manual;
+    scan.disabled=consoleBusy||manual;
+    if (monitor) monitor.disabled=scan.disabled;
   }
   const watch=startFleetWatch(async()=>{
     watchPoll=runOnce('fleet',()=>{},'Automatic fleet refresh',true);
@@ -507,8 +508,9 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
   document.addEventListener('visibilitychange',()=>syncWatch());
   window.addEventListener('pagehide',()=>{pageHidden=true;syncWatch();});
   window.addEventListener('pageshow',()=>{pageHidden=false;syncWatch();});
-  scan.onclick=()=>submit('Request fleet readings');monitor.onclick=()=>submit('Open live truck 72 pass');
+  scan.onclick=()=>submit('Request fleet readings');
+  if (monitor) monitor.onclick=()=>submit('Open live truck 72 pass');
   refreshLabel();syncWatch();
-  fetch('/api/live-fleet',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async r=>{if(r.ok) wallets(await r.json());}).catch(()=>{});
+  if (el('live-wallets')) fetch('/api/live-fleet',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async r=>{if(r.ok) wallets(await r.json());}).catch(()=>{});
   return {run,setBusy(value) {consoleBusy=value;refreshControls();}};
 }

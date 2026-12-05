@@ -1,3 +1,4 @@
+import { sellerHeaders } from './seller-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateKeyPairSync, verify } from 'node:crypto';
@@ -51,9 +52,9 @@ test('group endpoint accepts valid included access and rejects invalid groups be
   const previous=process.env.TRIP_SIGNING_KEY;process.env.TRIP_SIGNING_KEY=key;
   try {
     for(const n of ['0','6','01',['2']]) {
-      const res=response();await feed({method:'GET',query:{tripId:trip.id,batch:n}},res);assert.equal(res.code,400);
+      const res=response();await feed({method:'GET',headers:sellerHeaders(t),query:{tripId:trip.id,batch:n}},res);assert.equal(res.code,400);
     }
-    const res=response();await feed({method:'GET',query:{tripId:trip.id,batch:'4'}},res);
+    const res=response();await feed({method:'GET',headers:sellerHeaders(t),query:{tripId:trip.id,batch:'4'}},res);
     assert.equal(res.code,200);assert.equal(res.data.payload.batch,4);
     const invalid=response();await anchors({method:'GET',query:{tripId:'TRK-999',batch:'1'}},invalid);assert.equal(invalid.code,400);
   } finally { if(previous===undefined) delete process.env.TRIP_SIGNING_KEY;else process.env.TRIP_SIGNING_KEY=previous; }
@@ -71,7 +72,7 @@ test('an unpaid journey cannot fetch later batches', async t => {
       : Response.json({ data: [], meta: { hasMore: false } });
   });
   const res = response();
-  await feed({ method: 'GET', query: { tripId: 'TRK-072', batch: '5' } }, res);
+  await feed({ method: 'GET', headers:sellerHeaders(t), query: { tripId: 'TRK-072', batch: '5' } }, res);
   assert.equal(res.code, 402);
   assert.equal(res.data.payload, undefined);
 });

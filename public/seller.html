@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#182822">
+  <title>Seller console · Cold Relay</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/receiving.css">
+  <link rel="stylesheet" href="/live-fleet.css">
+  <link rel="stylesheet" href="/fleet-map.css">
+  <link rel="stylesheet" href="/fleet-memos.css">
+  <link rel="stylesheet" href="/fleet-reports.css">
+  <link rel="stylesheet" href="/fleet-desk.css">
+  <link rel="stylesheet" href="/seller.css">
+  <script type="module" src="/seller.js"></script>
+</head>
+<body>
+<a class="skip-to-content" href="#main">Skip to seller console</a>
+<header class="mast">
+  <div class="wrap mast-inner">
+    <a href="/" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
+    <nav class="mast-nav" aria-label="Workspaces">
+      <a href="/">Buyer desk</a><a href="/seller" aria-current="page">Seller console</a>
+    </nav>
+    <span class="network"><i></i>Solana devnet</span>
+    <button id="seller-signout" type="button" hidden>Sign out</button>
+  </div>
+</header>
+<main id="main" class="wrap" tabindex="-1">
+  <section id="seller-gate" aria-labelledby="gate-title">
+    <h1 id="gate-title">Seller sign-in</h1>
+    <p>Open your Raspberry Pi console to see the truck sensors, signed readings and carrier wallet.</p>
+    <form id="seller-signin" method="post" action="/api/seller-session">
+      <label for="seller-password">Seller password</label>
+      <input id="seller-password" name="password" type="password" autocomplete="current-password" required disabled>
+      <button class="btn primary" type="submit" disabled>Open seller console</button>
+    </form>
+    <p id="seller-message" role="status">Checking your session…</p>
+    <a class="seller-back" href="/">Return to buyer desk</a>
+  </section>
+  <section id="live-fleet" aria-labelledby="live-title" hidden>
+    <header class="live-heading">
+      <div><h1 id="live-title" tabindex="-1">Carrier sensor console</h1><p>Raspberry Pi · 50 virtual refrigerated trucks across the UK</p></div>
+      <span id="live-watch-status">Connecting to fleet…</span>
+    </header>
+    <div class="desk-top-grid">
+      <section class="live-request" aria-labelledby="live-request-heading">
+        <h2 id="live-request-heading">Pi sensor collection</h2>
+        <div id="tracking-progress"></div>
+        <div class="row-actions live-actions"><button class="btn primary" id="live-scan" type="button">Refresh readings</button></div>
+        <p id="live-state" role="status">Connecting to the carrier…</p>
+      </section>
+      <section id="fleet-reports" aria-label="Fleet report assistant"></section>
+    </div>
+    <section id="fleet-map" aria-label="UK fleet map"></section>
+    <div class="desk-activity-grid" id="fleet-activity">
+      <section class="live-readings" aria-labelledby="live-readings-heading"><h2 id="live-readings-heading">Latest readings</h2>
+        <div id="live-readings"><p>Waiting for the carrier’s first response…</p></div>
+      </section>
+      <section class="live-log" aria-labelledby="live-log-heading"><h2 id="live-log-heading">Collection log</h2><ul id="live-log"></ul></section>
+    </div>
+    <details class="live-trace" aria-labelledby="live-trace-heading">
+      <summary id="live-trace-heading">Inspect request trace</summary>
+      <div class="live-section-head"><span id="live-request-id"></span></div>
+      <p id="trace-idle">Waiting for the next collection.</p>
+      <div id="trace-overview" hidden>
+        <div class="trace-metrics">
+          <div><span>Total time</span><strong id="trace-total">0.00 s</strong><small id="trace-time-note"></small></div>
+          <div><span>Sent this run</span><strong id="trace-amount"></strong><small id="trace-payment-state"></small></div>
+        </div>
+        <p id="trace-transfer" hidden><span>Payment reference (SDP)</span> <code id="trace-provider-ref"></code> <a id="trace-receipt" target="_blank" rel="noopener noreferrer" hidden>View devnet transfer ↗</a></p>
+      </div>
+      <ol id="live-steps" aria-label="Request steps in chronological order"></ol>
+    </details>
+    <section id="fleet-memos" aria-label="Solana wallet messages"></section>
+  </section>
+</main>
+</body>
+</html>

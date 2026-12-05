@@ -1,29 +1,24 @@
 # Cold Relay
 
-Cold Relay connects a wholesaler’s fleet agent to a Raspberry Pi acting as a strawberry carrier. The UK map follows 50 simulated refrigerated trucks. Select a dot to see its route, temperature, door state and current location as signed readings arrive. A **0.01 test USDC** journey pass unlocks recent readings for truck 72. The buyer, carrier service and agent exchange real requests. The Pi generates the sensor values locally, so the demo works without instrumented trailers. [Open the live fleet](https://alfrdhack.vercel.app/#live-fleet)
+Cold Relay helps a strawberry wholesaler decide which incoming delivery needs a call to dispatch. The Raspberry Pi runs 50 virtual refrigerated trucks. The buyer sees delivery advice for their two booked journeys. The seller operates the Pi and can inspect the underlying sensor readings.
 
-## Try the live Pi
+## Try the two workspaces
 
-The Raspberry Pi samples its 50 virtual truck sensors every six seconds, including while the dashboard is closed. An open dashboard automatically requests fresh signed snapshots. The activity bars show the current request, sensor replies and log write; the collection log records the result. Green means in range, yellow means an open door, and red indicates a closed trailer outside the 0–6°C range. Gray marks a truck awaiting a reading.
+- **Buyer desk.** Open **Strawberry arrivals** and run “Compare trucks 71 and 72. Which one should I call first?” Each journey shows its route, status and suggested action. TRK-071 includes the dispatch report with freight. **Review pass** offers a one-time 0.01 devnet USDC payment for TRK-072’s report or the receipt for an existing pass. The buyer’s browser receives summaries only. All visitors to this demo share one buyer, its two booked journeys and its devnet wallet. [Open buyer desk](https://alfrdhack.vercel.app/)
+- **Seller console.** Sign in with the operator password to open the carrier's moving UK fleet map, sensor collection log, temperature and door history, and wallet receipts. The Raspberry Pi samples every six seconds even when the site is closed. **Inspect request trace** shows individual sensor calls and their timing. The seller’s report assistant can compare the underlying measurements from the last ten minutes. It marks samples reconstructed from the sensor model after a restart. [Open seller console](https://alfrdhack.vercel.app/seller)
 
-Open **Fleet report assistant** beside **Refresh readings**. Its prefilled question compares trucks 71 and 72 over ten minutes and ranks them for dispatch using the temperature and door history. The Pi serves signed observations from its rolling history. During the first ten minutes after a restart it fills the earlier part from its sensor model, and the report labels those samples. A verified journey pass is required for truck 72. Running a report never submits a payment.
+## What goes on Solana
 
-For an on-chain snapshot, open **Wallet messages** and click **Send fleet request on devnet**. The agent signs a request to the carrier, the Pi reads the confirmed request and polls the 50 simulated trucks, and the carrier signs the reply. Select a part to see the hex and its Solana Explorer receipt. The codec packs the readings as binary fields before converting them to hex. Each memo holds at most 400 ASCII bytes, including its exchange ID, part number, count and integrity hash. The full 50-truck exchange uses one request and seven reply memos.
+The journey pass pays the carrier for one delivery report. Vercel checks the finalized transfer before releasing a paid summary. Viewing a report and refreshing the dashboards incur no network fee. The first TRK-072 pass transferred 0.01 devnet USDC at finalized slot 529754883 with provider reference `cold-relay-pi-20261205-PI-072`. [View the journey payment](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet)
 
-Each part transfers **0 SOL** and pays a devnet network fee from its sender’s dedicated message wallet. Eight parts at 5,000 lamports each cost **0.00004 test SOL** in total. The dashboard reports the actual confirmed fees. Each message wallet initially had 0.005 test SOL, with no automatic top-ups. Visitors share one publishing job and one new exchange per 90 seconds. The six-second live scan and the USDC journey pass use their existing paths. Hex memos expose the simulated data publicly on devnet.
+The seller can also choose **Send fleet request on devnet** under **Wallet messages**. This publishes two transactions. The agent signs a request naming the trucks. The carrier polls them and publishes a reply containing the exchange ID and a salted SHA-256 fingerprint of the full snapshot. The Pi stores the readings and a fresh private salt, and checks the fingerprint against the confirmed reply. A verified match tells the operator that the stored snapshot agrees with the public receipt. Assessing the physical accuracy of a sensor requires separate evidence. Both receipts link to Solana Explorer.
 
-The map moves automatically along approximate freight corridors in England, Scotland, Wales and Northern Ireland. The demo compresses roughly 100 km of travel into one minute. Trucks return on the same corridor after reaching a depot. The map and the Pi share a route clock, so each signed sample records the simulated position at the moment the Pi polled that truck.
-
-Use **Inspect request trace** for the exact message, device calls and elapsed time from the latest scan. **Open truck 72 history** offers a separate reviewed 0.01 devnet USDC journey pass and reuses an existing payment.
-
-The first live TRK-072 pass transferred 0.01 test USDC from the wholesaler to the Pi carrier at finalized devnet slot 529754883. Solana recorded the account setup and token transfer. The payment provider associates that transfer with the reference `cold-relay-pi-20261205-PI-072`. On a later history request, **Sent this run** shows zero and the trace links to that original receipt. [Live Pi journey payment](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet)
+Each message transfers 0 SOL and its signer pays the network fee. At 5,000 lamports per transaction the two fees total 0.00001 devnet SOL. The seller console shows the actual confirmed fees. Earlier demo exchanges published virtual sensor readings as reversible hex in seven reply memos. Those historical transactions are still public.
 
 | Live role | Solana devnet public address |
 | --- | --- |
 | Wholesaler’s agent pays | [ASmPZd6aypgJXjvjisr75w1btmKGbbZLZrG9L2hYKZTN](https://explorer.solana.com/address/ASmPZd6aypgJXjvjisr75w1btmKGbbZLZrG9L2hYKZTN?cluster=devnet) |
 | Strawberry carrier receives | [EsuMJ5EPjwcoYtDao7ugEN8nCkm4fYsBfhZZE2gm21tw](https://explorer.solana.com/address/EsuMJ5EPjwcoYtDao7ugEN8nCkm4fYsBfhZZE2gm21tw?cluster=devnet) |
-
-The live pass has its own purchase reference, `PI-072`. All visitors use the same demo buyer. Solana records the payment. The Pi uses a separate Ed25519 key to sign measurements and keeps its agent log on its own disk. Its ten-minute simulation cycle represents two distinct trailer conditions. The paid history reconstructs recent values from that simulator. [Pi service and protocol](carrier/README.md)
 
 ## Archived journey evidence
 
@@ -35,8 +30,9 @@ Use Node 24 for the Vercel app. Run `npm test` for its offline tests. For the co
 
 | Component | Responsibility |
 | --- | --- |
-| Browser | Displays the request path, correlated timestamps, readings and payment review. |
-| Vercel | Calls the carrier over HTTPS, checks the signed reply, asks the Pi to persist the agent summary and streams progress to the browser. Manages the buyer’s devnet spending. |
+| Buyer browser | Displays delivery status, dispatch recommendations, and the reviewed journey pass. |
+| Seller browser | Displays raw sensor activity and wallet receipts after operator sign-in. |
+| Vercel | Verifies the Pi signature, derives buyer summaries, enforces seller access, and manages the shared buyer’s devnet spending. |
 | Raspberry Pi | Reads the simulated sensors, signs the response and acknowledges each durable agent log entry by its request ID. |
 
 | Variable | Purpose |
@@ -44,17 +40,14 @@ Use Node 24 for the Vercel app. Run `npm test` for its offline tests. For the co
 | `SDP_API_KEY` | Devnet wallet read, transfer read and transfer execute access for the configured buyer wallet. |
 | `PI_CARRIER_WALLET` | New active SDP carrier wallet’s public address. Configure the same address on the Pi. |
 | `STRAWBERRY_ORIGIN` | HTTPS origin of the Pi ingress. |
-| `STRAWBERRY_TOKEN` | Shared bearer secret for authenticated Vercel-to-Pi requests. |
+| `STRAWBERRY_TOKEN` | Random bearer secret of at least 32 characters for Vercel-to-Pi requests. |
+| `SELLER_PASSWORD` | Separate random operator password of at least 32 characters. Configure server-side on Vercel or in the local development environment. Changing it invalidates existing seller sessions. |
 | `STRAWBERRY_PUBLIC_KEY` | Pi report-signing public key in base64 SPKI DER. The private key stays on the Pi. |
 | `TRIP_SIGNING_KEY` | Archived demo carrier Ed25519 private key in base64 PKCS8 DER. The matching SPKI public key is pinned in `public/carrier-key.js`. Update the pin if you supply your own signer. |
 
-The buyer’s API key belongs on Vercel. The Pi needs its report key and shared token for serving readings. To check the deployed free loop from a terminal, run
+Keep the buyer’s API key on Vercel, and the Pi’s private signing keys on the Pi. When upgrading from a deployment that served public raw readings, generate a fresh `STRAWBERRY_TOKEN`, set it on the Pi and in the new Vercel deployment, and restart the Pi service. Give it only to deployments with seller access enforcement. Older deployments then lose access to the Pi.
 
-```sh
-curl -fsS -N https://alfrdhack.vercel.app/api/live-fleet -H 'Content-Type: application/json' --data '{"view":"fleet"}'
-```
-
-The response is newline-delimited JSON. A successful request ends with a `complete` record carrying the request ID, parsed readings and `loggedAt`. A failed read, signature check or log acknowledgement returns an error. On the Pi the service writes to `/var/lib/cold-relay-strawberry/agent.jsonl`.
+Run `curl -fsS https://alfrdhack.vercel.app/api/buyer` to inspect the buyer’s delivery summaries. In a signed-out browser, `/api/fleet-history` and `/api/live-fleet` return HTTP 401. Sign in at `/seller` to inspect the sensor trace. The Pi writes its durable log to `/var/lib/cold-relay-strawberry/agent.jsonl`.
 
 To check a live pass in a terminal, set `PI_CARRIER_WALLET` to its public address and run `node scripts/verify-payment.mjs <live-signature> PI-072`. Use the signature from the pass receipt.
 

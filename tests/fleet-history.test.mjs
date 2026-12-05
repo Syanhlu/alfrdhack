@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {openFleetHistory,verifiedHistory} from '../carrier/history.mjs';
 import historyApi from '../api/fleet-history.mjs';
+import { sellerCookie } from '../lib/seller-session.mjs';
 
 test('Pi collects a rolling ten-minute history, marks startup reconstruction and preserves missed buckets', t=>{
   let now=Date.UTC(2026,11,5,12,0,0);
@@ -21,7 +22,7 @@ test('Pi collects a rolling ten-minute history, marks startup reconstruction and
   assert.equal(resumed.reconstructedBefore,null);assert.equal(resumed.trucks[0].readings.length,2);
 });
 
-test('gateway verifies the history signature and withholds truck 72 when its pass is unavailable',async t=>{
+test('only a seller can read verified fleet history, including the seller’s own paid truck',async t=>{
   const {privateKey,publicKey}=generateKeyPairSync('ed25519');
   const pin=publicKey.export({type:'spki',format:'der'}).toString('base64');
   const history=openFleetHistory();t.after(history.close);
@@ -29,7 +30,7 @@ test('gateway verifies the history signature and withholds truck 72 when its pas
   const envelope={payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
   assert.equal(verifiedHistory(envelope,pin),payload);
   assert.throws(()=>verifiedHistory(envelope,pin,Date.now()+60000));
-  const vars={STRAWBERRY_TOKEN:'x'.repeat(32),STRAWBERRY_ORIGIN:'https://carrier.test',STRAWBERRY_PUBLIC_KEY:pin};
+  const vars={STRAWBERRY_TOKEN:'x'.repeat(32),STRAWBERRY_ORIGIN:'https://carrier.test',STRAWBERRY_PUBLIC_KEY:pin,SELLER_PASSWORD:'s'.repeat(40)};
   for(const [k,v] of Object.entries(vars)){
     const old=process.env[k];process.env[k]=v;t.after(()=>{if(old===undefined)delete process.env[k];else process.env[k]=old;});
   }
@@ -38,8 +39,11 @@ test('gateway verifies the history signature and withholds truck 72 when its pas
     throw Error('No wallet access');
   });
   const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;}};
-  await historyApi({method:'GET'},res);
-  assert.equal(res.code,200);assert.equal(res.data.trucks.length,49);assert.deepEqual(res.data.restrictedTrips,['TRK-072']);
+  await historyApi({method:'GET',headers:{}},res);
+  assert.equal(res.code,401);assert.equal(res.data.trucks,undefined);
+  const request={method:'GET',headers:{cookie:sellerCookie().split(';')[0]}};
+  await historyApi(request,res);
+  assert.equal(res.code,200);assert.equal(res.data.trucks.length,50);assert.deepEqual(res.data.restrictedTrips,[]);
   payload.trucks[0].readings[0].temp=99;
-  await historyApi({method:'GET'},res);assert.equal(res.code,503);
+  await historyApi(request,res);assert.equal(res.code,503);
 });

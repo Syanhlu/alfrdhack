@@ -1,6 +1,8 @@
+import { requireSeller } from '../lib/seller-session.mjs';
 import { asOf, trips } from '../lib/telemetry.mjs';
 
 export default function listTrips(req, res) {
+  if (!requireSeller(req,res)) return;
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ message: 'Use GET to view the shipment list.' });

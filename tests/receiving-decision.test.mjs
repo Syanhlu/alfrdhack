@@ -1,3 +1,4 @@
+import { sellerHeaders } from './seller-fixture.mjs';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import test from 'node:test';
@@ -14,9 +15,9 @@ function response() {
   return { setHeader() {}, status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
 }
 
-test('buyers see the same newest reading on both trucks, with no doors or trip history', () => {
+test('the seller archive lists the newest reading on both trucks', t => {
   const res = response();
-  listTrips({ method: 'GET' }, res);
+  listTrips({ method: 'GET', headers:sellerHeaders(t) }, res);
   const comparable = res.data.trips.filter(t => t.accessMode);
   assert.deepEqual(comparable.map(t => t.id), ['TRK-071', 'TRK-072']);
   for (const trip of comparable) {
@@ -76,7 +77,7 @@ test('included history can be opened or requested for purchase without any walle
     assert.equal(res.data.signature, undefined);
   }
   const res = response();
-  await feed({ method:'GET', query:{ tripId:brief.id } },res);
+  await feed({ method:'GET', headers:sellerHeaders(t), query:{ tripId:brief.id } },res);
   assert.equal(res.code, 200);
   assert.equal(fetchCalls.mock.callCount(), 0);
   const { trip, simulated, signature } = res.data;

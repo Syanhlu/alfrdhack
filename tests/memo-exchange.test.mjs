@@ -48,7 +48,7 @@ function chain() {
   return {prepared,prepare,confirm,publish:async(records,progress)=>records.forEach((r,i)=>confirm(r,i,progress))};
 }
 
-test('pays only memo fees, reads the confirmed request before replying and reassembles all signed response parts', async t=>{
+test('pays only memo fees, reads the confirmed request before replying and keeps sensor readings off the public ledger', async t=>{
   const stateDir=directory(t),ledger=chain();
   let reads=0,desk;
   desk=openMemoDesk({stateDir,agent,carrier,prepare:ledger.prepare,publish:ledger.publish,readFleet:async request=>{
@@ -66,11 +66,22 @@ test('pays only memo fees, reads the confirmed request before replying and reass
   assert.equal(exchange.status,'confirmed');
   assert.equal(exchange.readingCount,50);assert.deepEqual(exchange.readings,readings);assert.equal(reads,1);
   assert.deepEqual(ledger.prepared.map(({from,to})=>[from,to]),[[agent.address,carrier.address],[carrier.address,agent.address]]);
-  assert.equal(exchange.request.parts.length,1);assert.equal(exchange.reply.parts.length,7);
+  assert.equal(exchange.request.parts.length,1);assert.equal(exchange.reply.parts.length,1);
   const parts=[...exchange.request.parts,...exchange.reply.parts];
   assert.ok(parts.every(p=>p.status==='confirmed'&&p.signature&&p.slot>=700&&p.memo.length<=400));
-  assert.equal(parts.reduce((fee,p)=>fee+p.feeLamports,0),40000);
-  assert.equal((await decodeFleetMemos(exchange.reply.parts.map(p=>p.memo))).payload.requestId,first.exchange.id);
+  assert.equal(parts.reduce((fee,p)=>fee+p.feeLamports,0),10000);
+  assert.equal(exchange.privacy,'commitment-v1');
+  assert.equal(exchange.fingerprintVerified,true);
+  const journal = JSON.parse(readFileSync(join(stateDir,'memo-exchange.json')));
+  const expected = createHash('sha256').update(JSON.stringify([exchange.privacy,exchange.id,journal.salt,readings])).digest('hex');
+  assert.equal(exchange.reply.parts[0].memo,'c203'+exchange.id.replaceAll('-','')+expected);
+  assert.ok(!JSON.stringify(exchange).includes(journal.salt));
+  await assert.rejects(decodeFleetMemos(exchange.reply.parts.map(p=>p.memo)));
+  journal.readings[0].temp++;
+  writeFileSync(join(stateDir,'memo-exchange.json'),JSON.stringify(journal));
+  const reopened=openMemoDesk({stateDir,agent,carrier});
+  assert.equal(reopened.snapshot().exchange.fingerprintVerified,false);
+  assert.equal(reopened.snapshot().exchange.readings,undefined);
   assert.equal(Date.parse(nextAllowedAt)-Date.parse(exchange.createdAt),90000);
   assert.equal(desk.start().exchange.id,first.exchange.id);
   assert.equal(ledger.prepared.length,2);
@@ -82,17 +93,17 @@ test('rejects a mismatched partial reply and resumes an interrupted journal usin
   let replyAttempts=0, restartPoint, sampled=0;
   const desk=openMemoDesk({stateDir,agent,carrier,readFleet:async()=>{sampled++;return readings;},
     prepare:ledger.prepare,backoff:async()=>{},publish:async(records,progress)=>{
-      if (records.length===1) return ledger.publish(records,progress);
+      if (Buffer.from(records[0].wire,'base64').toString().startsWith('c101')) return ledger.publish(records,progress);
       replyAttempts++;
       assert.deepEqual(JSON.parse(readFileSync(journal)).reply.records,records);
-      ledger.confirm(records[0],0,progress);
+      progress({index:0,status:'submitted',signature:records[0].signature});
       restartPoint=readFileSync(journal);
-      progress({index:1,status:'confirmed',signature:records[1].signature,memo:'changed in transit',slot:999,feeLamports:5000});
+      progress({index:0,status:'confirmed',signature:records[0].signature,memo:'changed in transit',slot:999,feeLamports:5000});
     }});
   desk.start();
   await until(()=>desk.snapshot().exchange?.status==='failed');
   const failed=desk.snapshot().exchange;
-  assert.equal(replyAttempts,3);assert.equal(failed.reply.parts[0].status,'confirmed');
+  assert.equal(replyAttempts,3);assert.equal(failed.reply.parts[0].status,'submitted');
   assert.ok(failed.reply.parts.slice(1).every(p=>p.status!=='confirmed'));
   assert.equal(failed.readings,undefined);
   const state=JSON.parse(restartPoint);

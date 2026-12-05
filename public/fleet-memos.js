@@ -23,7 +23,7 @@ function explorer(kind, value, text) {
 function mountMemoPanel(root) {
   root.innerHTML = `
     <header class="memo-head"><div><h2>Wallet messages</h2>
-      <p>Follow the request from the agent wallet and the reply from the carrier. Each memo has a receipt on Solana devnet.</p></div>
+      <p>The agent sends a request. The Pi records a fingerprint of its private readings on Solana devnet. Open either receipt to inspect its memo.</p></div>
       <button class="btn primary" id="memo-publish" type="button" disabled>Send fleet request on devnet</button></header>
     <div class="memo-wallets">
       <div><span>Agent message wallet <small id="memo-agent-activity" hidden></small></span><div id="memo-agent">Loading address…</div></div>
@@ -52,7 +52,7 @@ function mountMemoPanel(root) {
     leg.el.dataset.status = failed ? 'failed' : pending ? 'pending' : confirmed && confirmed===parts.length ? 'confirmed' : 'idle';
     leg.progress.textContent = parts.length
       ? confirmed+' of '+parts.length+' memo'+(parts.length===1?'':'s')+' confirmed'
-      : !exchange ? 'Waiting for a request.' : exchange.status==='failed' ? 'No memo published.' : leg.kind==='request' ? 'Preparing request…' : 'Awaiting the carrier’s readings…';
+      : !exchange ? 'Waiting for a request.' : exchange.status==='failed' ? 'No memo published.' : leg.kind==='request' ? 'Preparing request…' : 'Awaiting the carrier’s reply…';
     for (const [i,part] of parts.entries()) {
       let row = leg.rows[i];
       if (!row) {
@@ -77,6 +77,12 @@ function mountMemoPanel(root) {
       }
     }
     if (!parts.length || confirmed!==parts.length) return;
+    if (leg.kind==='reply' && exchange.privacy==='commitment-v1') {
+      leg.preview.textContent=exchange.fingerprintVerified===true
+        ? 'Fingerprint verified. The Pi’s private readings match the receipt.'
+        : 'Public fingerprint recorded. Its match with the Pi’s private readings is unverified.';
+      return;
+    }
     const memos=parts.map(part=>part.memo);
     const stamp=memos.join('\n');
     if (leg.decodedMemos===stamp) return;
@@ -88,7 +94,7 @@ function mountMemoPanel(root) {
       } else {
         const readings=payload.readings;
         const sample=readings.find(r=>r.tripId==='TRK-072') || readings[0];
-        if (sample) leg.preview.textContent=readings.length+' truck readings · '+sample.tripId+' reported '+sample.temp.toFixed(1)+'°C, door '+sample.door+'.';
+        if (sample) leg.preview.textContent='Historical public virtual fleet data · '+readings.length+' truck readings · '+sample.tripId+' reported '+sample.temp.toFixed(1)+'°C, door '+sample.door+'.';
       }
     }).catch(()=>{if(leg.decodedMemos===stamp)leg.preview.textContent='The browser could not reassemble these memo parts.';});
   }
@@ -135,7 +141,7 @@ function mountMemoPanel(root) {
       exchange.status==='failed' ? 'Exchange stopped. '+(exchange.error||'Review the transaction details below.') :
       active(exchange) ? 'Exchange in progress. Checking Solana confirmations…' : 'Last known exchange state · '+exchange.status;
     status.textContent=message+(next>Date.now()&&!active(exchange)?' Next request available at '+utc(state.nextAllowedAt)+'.':'');
-    if (exchange?.status==='confirmed' && Array.isArray(exchange.readings) && exchange.readings.length && exchange.id!==displayedReadingsId) {
+    if (exchange?.status==='confirmed' && (exchange.privacy!=='commitment-v1' || exchange.fingerprintVerified===true) && Array.isArray(exchange.readings) && exchange.readings.length && exchange.id!==displayedReadingsId) {
       displayedReadingsId=exchange.id;
       const cutoff=Date.now()-600000;
       const fresh=exchange.readings.filter(r=>Number.isFinite(r.temp) && ['open','closed'].includes(r.door) && Date.parse(r.at)>=cutoff && Date.parse(r.at)<=Date.now()+30000);
