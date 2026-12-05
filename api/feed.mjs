@@ -9,7 +9,7 @@ export default async function feed(req, res) {
     return res.status(405).json({ message: 'Use GET to request a signed trip report.' });
   }
   const trip = trips.find(({ id }) => id === req.query.tripId);
-  if (!trip) return res.status(404).json({ message: 'Unknown demo trip.' });
+  if (!trip) return res.status(404).json({ message: 'Unknown trip.' });
 
   const batch = req.query.batch;
   if (batch !== undefined && (!monitoredTrips.includes(trip.id) || typeof batch !== 'string'

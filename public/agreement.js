@@ -1,4 +1,5 @@
 import {mountDockSettlement} from './dock.js';
+import {escrowContractLink} from './escrow-contract.js';
 
 const root = document.getElementById('freight-agreement');
 const seller = root.dataset.role === 'seller';
@@ -11,22 +12,23 @@ const utc = date => new Date(date).toLocaleTimeString('en-GB',{timeZone:'UTC',ho
 
 root.innerHTML = `
   <header class="agreement-heading">
-    <div><h2>Freight escrow</h2><p>Strawberry shipment · Solana program demo on the Pi</p></div>
+    <div><h2>Freight escrow</h2><p>Virtual funds · Local Solana ledger on the Pi</p></div>
     <span id="agreement-status" role="status">Connecting to the Pi…</span>
   </header>
   <div class="agreement-body">
     <div class="agreement-main">
       <h3 id="agreement-headline">Set a temperature rule for the freight payment</h3>
-      <p id="agreement-description">The buyer reserves 1.00 demo USDC. A reading outside 0–6°C holds the payment for dispute. An in-range delivery pays the seller.</p>
+      <p id="agreement-description">The buyer reserves 1.00 USDC. A reading outside 0–6°C holds the payment for dispute. An in-range delivery pays the seller.</p>
       <div id="agreement-controls">
         ${seller ? '<label id="scenario-choice">Shipment scenario<select id="agreement-trip"><option value="TRK-072">TRK-072 · Trailer warms up</option><option value="TRK-081">TRK-081 · Stays within range</option></select></label>' : ''}
         <button type="button" class="btn primary" id="agreement-action" disabled hidden></button>
-        <a id="agreement-switch" href="${roleUrl}">${seller?'Open buyer desk':'Set up the demo on the seller console'} ↗</a>
+        <a id="agreement-switch" href="${roleUrl}">${seller?'Open buyer desk':'Set terms on the seller console'} ↗</a>
       </div>
       <p id="agreement-notice" role="status" hidden></p>
     </div>
     <div class="agreement-balances">
-      <span>Freight payment</span><strong>1.00 <small>demo USDC</small></strong>
+      <span>Freight payment</span><strong>1.00 <small>USDC</small></strong>
+      ${escrowContractLink}
       <dl><div><dt>In escrow</dt><dd id="agreement-held">—</dd></div><div><dt>Paid to seller</dt><dd id="agreement-paid">—</dd></div></dl>
     </div>
   </div>
@@ -59,11 +61,11 @@ function render() {
     released:'The shipment arrived within range',
   };
   const messages={
-    empty:seller?'Choose a shipment. The agreement reserves 1.00 demo USDC until delivery and holds the full amount if the temperature leaves 0–6°C.':'Start on the seller console and set a rule for a strawberry truck. Then return here to approve the deposit and watch the Pi enforce the rule.',
-    proposed:'The buyer reserves 1.00 demo USDC. If the shipment leaves 0–6°C, the full payment stays in escrow for dispute. An in-range arrival pays the seller.',
+    empty:seller?'Choose a shipment. The agreement reserves 1.00 USDC until delivery and holds the full amount if the temperature leaves 0–6°C.':'Start on the seller console and set a rule for a strawberry truck. Then return here to approve the deposit and watch the Pi enforce the rule.',
+    proposed:'The buyer reserves 1.00 USDC. If the shipment leaves 0–6°C, the full payment stays in escrow for dispute. An in-range arrival pays the seller.',
     monitoring:(a?.tripId ?? '')+' is en route. The Pi checks the agreed 0–6°C range and applies the rule automatically.',
-    held:(a?.tripId ?? '')+(a?.reason==='below'?' fell below 0°C.':' exceeded 6°C.')+' The full 1.00 demo USDC stays in escrow for buyer and seller review.',
-    released:(a?.tripId ?? '')+' completed all 71 checks within 0–6°C. The agreement automatically released 1.00 demo USDC to the seller.',
+    held:(a?.tripId ?? '')+(a?.reason==='below'?' fell below 0°C.':' exceeded 6°C.')+' The full 1.00 USDC stays in escrow for buyer and seller review.',
+    released:(a?.tripId ?? '')+' completed all 71 checks within 0–6°C. The agreement automatically released 1.00 USDC to the seller.',
   };
   byId('agreement-headline').textContent=titles[state];byId('agreement-description').textContent=messages[state];
   byId('agreement-held').textContent=amount(a?.inEscrowMicros || 0);byId('agreement-paid').textContent=amount(a?.paidMicros || 0);
@@ -73,11 +75,11 @@ function render() {
     select.dataset.offer=a.id;select.value=a.tripId;actionId=null;
   }
   action.hidden=!(create || (!seller && state==='proposed'));
-  action.textContent=create ? (terminal?'Create next demo agreement':state==='proposed'?'Update unfunded offer':'Create demo agreement') : 'Approve & reserve 1.00 demo USDC';
+  action.textContent=create ? (terminal?'Create next agreement':state==='proposed'?'Update unfunded offer':'Create agreement') : 'Approve & reserve 1.00 USDC';
   action.disabled=busy || !online || (seller && state==='proposed' && select.value===a.tripId);
   if (seller) {byId('scenario-choice').hidden=!create;select.disabled=busy || !online;}
   jump.textContent=seller ? (state==='proposed'?'Continue as buyer ↗':'Open buyer desk ↗') :
-    state==='empty'?'Set up the demo on the seller console ↗':final?'Run another scenario as seller ↗':'View seller console ↗';
+    state==='empty'?'Set terms on the seller console ↗':final?'Run another scenario as seller ↗':'View seller console ↗';
   jump.className=(seller?state==='proposed':state==='empty' || final)?'btn primary':'';
   const trace=byId('agreement-trace');trace.hidden=!a;
   if(a){
@@ -128,7 +130,7 @@ async function read(){
 action.onclick=async()=>{
   if(busy || !online || action.hidden || action.disabled) return;
   busy=true;clearTimeout(timer);++version;action.disabled=true;if(select)select.disabled=true;
-  showNotice(seller?'Sending seller terms to the Pi…':'Reserving the demo deposit…');
+  showNotice(seller?'Sending seller terms to the Pi…':'Reserving the deposit…');
   try{
     const input=seller?{action:'create',id:actionId??=crypto.randomUUID(),tripId:select.value,previousId:current?.id ?? null}:
       {action:'fund',id:current.id};

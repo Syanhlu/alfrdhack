@@ -49,7 +49,7 @@ export function mountDockSettlement(details, selectedTrip) {
         fund.hidden=false;
       }
     } catch{
-      if(version===seq)status.textContent=submit?'Devnet confirmation is unavailable. Check the existing escrow before retrying.':'Devnet settlement is unavailable. The Pi scenario above uses demo credit.';
+      if(version===seq)status.textContent=submit?'Devnet confirmation is unavailable. Check the existing escrow before retrying.':'Devnet settlement is unavailable. The Pi holds virtual funds on its local ledger.';
     } finally{
       if(submit)submitting=false;
       if(version===seq){check.disabled=false;fund.disabled=false;}

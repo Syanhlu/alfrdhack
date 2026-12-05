@@ -31,7 +31,7 @@ test('an explicit purchase targets the requested trip, pays once and verifies bo
   assert.deepEqual(route, ['receipt','buy','chain','verify','draft']);
   assert.deepEqual(f.calls.find(([n]) => n === 'buy'), ['buy','TRK-018']);
   assert.equal(result.draft, 'Fenland Cargo paid');
-  assert.match(result.message, /0.01 test USDC/);
+  assert.match(result.message, /0\.01 devnet USDC/);
   assert.match(result.message, /3.2°C/);
   assert.match(result.explorerUrl, /cluster=devnet$/);
   assert.ok(f.events.some(e => e.node === 'chain' && e.detail?.includes('5000 lamports')));

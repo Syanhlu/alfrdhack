@@ -13,7 +13,7 @@ export default async function fleetMemos(req,res) {
     if (req.headers['content-type']?.split(';')[0].trim()!=='application/json') return res.status(415).json({message:'Expected application/json.'});
     let input=req.body;
     try {if(typeof input==='string')input=JSON.parse(input);}catch{input=null;}
-    if(input?.action!=='publish' || Object.keys(input).length!==1) return res.status(400).json({message:'Choose the demo fleet exchange.'});
+    if(input?.action!=='publish' || Object.keys(input).length!==1) return res.status(400).json({message:'Choose the fleet exchange to publish.'});
   }
   try {
     const response=await fetchFleetMemos(req.method);

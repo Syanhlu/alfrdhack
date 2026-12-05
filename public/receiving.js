@@ -29,14 +29,14 @@ export function reviewReport(trip, receipt) {
   const journey = Boolean(trip.accessMode);
   el('review-heading').textContent = journey ? 'Review journey monitoring' : 'Review report access';
   details.replaceChildren(node('strong', trip.id + ' · ' + trip.cargo),
-    node('p', 'Your wholesaler’s demo wallet pays ' + trip.carrier + ' through the demo carrier wallet.'),
-    node('p', paid ? 'Due now: 0 test USDC. We’ll reuse the existing 0.01 test-USDC purchase.'
-      : 'Due now: 0.01 test USDC on Solana devnet. The network fee is separate.'),
+    node('p', 'Your wholesaler’s devnet wallet pays ' + trip.carrier + ' through the carrier wallet.'),
+    node('p', paid ? 'Nothing due. The existing 0.01 devnet USDC purchase covers this trip.'
+      : 'Payment is 0.01 USDC on Solana devnet. The network fee is separate.'),
     node('p', journey ? 'One approval covers the signed history and new temperature and door readings through delivery at '
       + clock(trip.eta) + ' UTC. Later updates carry no additional charge.'
       : 'Includes the signed temperature history for this trip. You can reopen it using the same receipt.'));
   const confirm = el('review-confirm');
-  confirm.textContent = paid ? (journey ? 'Use existing journey pass' : 'Verify existing purchase') : 'Approve 0.01 test USDC';
+  confirm.textContent = paid ? (journey ? 'Use existing journey pass' : 'Verify existing purchase') : 'Approve 0.01 devnet USDC';
   el('review-cancel').onclick = () => dialog.close('cancel');
   confirm.onclick = () => dialog.close('approved');
   dialog.returnValue = '';
@@ -54,7 +54,7 @@ function loadRow(trip, sample = trip.samples.at(-1), delivered = false) {
   temperature.append(node('span', 'Trailer air', 'load-air'), document.createTextNode(sample.temp.toFixed(1) + '°C'));
   row.append(node('h3', trip.id + ' · ' + trip.origin, 'load-id'), temperature,
     node('p', (delivered ? 'Delivered ' : 'ETA ') + clock(trip.eta) + ' UTC · ' + trip.carrier, 'load-route'),
-    node('small', trip.accessMode === 'included' ? 'Monitoring included with freight' : 'Journey pass · 0.01 test USDC', 'load-access'));
+    node('small', trip.accessMode === 'included' ? 'Monitoring included with freight' : 'Journey pass · 0.01 devnet USDC', 'load-access'));
   return row;
 }
 

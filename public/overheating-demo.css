@@ -34,6 +34,7 @@
 .heat-payment h3{font-size:17px;line-height:1.2;padding-top:4px;}
 #heat-amount{display:block;color:var(--heat-ink);font:700 30px/1.2 ui-monospace,monospace;letter-spacing:-.07em;}
 #heat-amount small{font-size:13px;letter-spacing:0;}
+.heat-payment .escrow-contract-link{color:var(--heat-ink);grid-column:1;}
 .heat-payment dl{display:flex;gap:20px;padding:7px 0;flex-wrap:wrap;}
 .heat-payment dd{font:700 17px/1.25 ui-monospace,monospace;color:var(--heat-ink);}
 #heat-decision{font-size:12px;line-height:1.4;color:#405046;}

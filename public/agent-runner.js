@@ -7,7 +7,7 @@ const aliases = {
   'TRK-067': ['table grapes', 'grapes', 'grape'],
 };
 const help = 'Try “Check all trucks”, “Buy the report for truck 42”, “Show the receipt for truck 42”, or “Draft a carrier email”.';
-const price = '0.01 test USDC';
+const price = '0.01 devnet USDC';
 const pendingMessage = 'The payment outcome is still unconfirmed. Ask me to check the receipt again.';
 const escapeRegex = word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -43,7 +43,7 @@ function interpret(input, trips, selected) {
     ? id + ' includes monitoring through delivery with freight.' : trips.find(t => t.id === id)?.accessMode === 'paid' ? id + ' monitoring costs ' + price + ' once through delivery. New readings use the same purchase.'
     : 'A paid report costs ' + price + ' once. Reading it again uses the original receipt.' };
   if (/\b(receipt|payment status|transaction|did .*pay|already paid)\b/.test(text)) return fleet ? { message: 'Which truck’s payment receipt should I look up?' } : { task: 'receipt', id };
-  if (buyVerb.test(text)) return { message: 'No purchase was made. To spend demo funds, name one trip in a direct instruction, such as “Buy the report for truck 42”.' };
+  if (buyVerb.test(text)) return { message: 'No purchase was made. To spend devnet funds, name one trip in a direct instruction, such as “Buy the report for truck 42”.' };
   if (/\b(send|mail it)\b/.test(text)) return { message: 'I can prepare a carrier email for review. Ask me to draft one for a truck.' };
   if (/\b(draft|write|prepare|compose|email)\b/.test(text)) return fleet ? { message: 'Which truck needs a carrier email?' } : { task: 'draft', id };
   if (/\b(verify|signed|authenticate|report)\b/.test(text)) return fleet ? { message: 'Which truck’s signed report should I verify?' } : { task: 'verify', id };
@@ -78,7 +78,7 @@ export function makeAgentRunner(deps) {
       start('agent', 'Reading your request');
       const {task, id, message, withDraft, filter} = interpret(text, deps.getTrips(), deps.getSelected());
       if (!task) return finish(message);
-      done('Action selected', task === 'fleet' ? 'All demo shipments' : id);
+      done('Action selected', task === 'fleet' ? 'All shipments' : id);
       if (task !== 'fleet') deps.select(id);
       if (['fleet','check','draft'].includes(task)) {
         start('carrier', 'Reading carrier previews', 'GET /api/trips');

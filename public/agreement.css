@@ -21,6 +21,8 @@
 .agreement-balances>span,.agreement-balances dt {font-size:12px;color:#3e5748;}
 .agreement-balances>strong {display:block;color:var(--agreement-accent);font:680 26px/1.1 ui-monospace,monospace;margin:4px 0 8px;}
 .agreement-balances small {font:500 12px/1.4 ui-monospace,monospace;}
+.escrow-contract-link {display:inline-block;font-size:13px;font-weight:600;color:#25543a;text-decoration:underline;text-underline-offset:3px;}
+.agreement-balances .escrow-contract-link {margin-bottom:6px;grid-column:1;}
 .agreement-balances dl {font-size:13px;}
 .agreement-balances dl>div {display:flex;justify-content:space-between;gap:10px;}
 .agreement-balances dd {font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;}

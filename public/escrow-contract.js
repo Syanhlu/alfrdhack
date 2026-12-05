@@ -1,0 +1,1 @@
+export const escrowContractLink = '<a class="escrow-contract-link" href="https://github.com/Syanhlu/alfrdhack/blob/09a7b8de3d83ee59f31133a0832e3c2f77466769/programs/dock/src/lib.rs#L163-L177" target="_blank" rel="noopener noreferrer">View escrow contract</a>';
