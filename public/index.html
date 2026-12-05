@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#182822">
   <title>Fleet monitor · Cold Relay</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/agent.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -18,6 +19,56 @@
 </header>
 <main id="main" class="wrap">
   <div class="page-heading"><div><p class="eyebrow">Cold chain operations</p><h1>Fleet monitor</h1></div><div class="feed-label"><b></b> Simulated carrier feed</div></div>
+  <section class="agent-console" id="agent-console" aria-labelledby="console-title">
+    <div class="command-panel">
+      <div class="console-editor">
+        <div class="console-heading">
+          <span class="console-mark" aria-hidden="true">⌁</span><h2 id="console-title">Fleet agent</h2>
+          <span id="agent-state" class="agent-state">Ready</span>
+        </div>
+        <p class="console-intro">Ask about a shipment, buy its signed report, or prepare a carrier email.</p>
+        <form id="agent-form" class="agent-form">
+          <label class="sr-only" for="agent-command">Command for the fleet agent</label>
+          <input id="agent-command" name="command" autocomplete="off" maxlength="400" required placeholder="Ask the fleet agent…">
+          <button id="agent-submit" class="agent-submit" type="submit">Run <span aria-hidden="true">↗</span></button>
+        </form>
+        <div class="agent-shortcuts" aria-label="Suggested commands">
+          <button type="button" data-command="Check all trucks">Check all trucks</button>
+          <button type="button" data-command="Buy the selected truck’s report">Buy report · 0.01 test USDC</button>
+          <button type="button" data-command="Draft a carrier email">Draft carrier email</button>
+        </div>
+      </div>
+      <div class="console-diagram" role="group" aria-label="Agent workflow diagram">
+        <div class="diagram-heading"><h3>Workflow</h3><span id="diagram-state">Awaiting command</span></div>
+        <div class="workflow-map" id="agent-workflow">
+          <svg aria-hidden="true" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <path data-edge="carrier" d="M15 50 H27 Q30 50 30 47 V27 Q30 24 33 24 H50"/>
+            <path data-edge="wallet" d="M15 50 H27 Q30 50 30 53 V73 Q30 76 33 76 H50"/>
+            <path data-edge="report" d="M50 24 H85"/>
+            <path data-edge="chain" d="M50 76 H85"/>
+            <g id="agent-routes"></g>
+          </svg>
+          <div class="flow-node origin" data-node="agent"><i aria-hidden="true">⌁</i><span>Agent</span></div>
+          <div class="flow-node carrier" data-node="carrier"><i aria-hidden="true">⇄</i><span>Carrier</span></div>
+          <div class="flow-node wallet" data-node="wallet"><i aria-hidden="true">▣</i><span>Wallet</span></div>
+          <div class="flow-node chain" data-node="chain"><i aria-hidden="true">≋</i><span>Solana</span></div>
+          <div class="flow-node report" data-node="report"><i aria-hidden="true">▤</i><span>Report</span></div>
+        </div>
+      </div>
+    </div>
+    <div id="agent-output" class="agent-output" hidden>
+      <p id="agent-request" class="agent-request"></p>
+      <div class="agent-response" id="agent-response" aria-live="polite"></div>
+      <section id="agent-transfer" aria-label="Verified wallet transfer" hidden>
+        <div class="wallet-flow"><div><span>Buyer wallet</span><strong id="buyer-debit"></strong></div><b aria-label="paid to">→</b><div><span>Carrier wallet</span><strong id="carrier-credit"></strong></div></div>
+        <div class="transfer-proof"><strong>Finalized on Solana</strong><span id="transfer-slot"></span><span id="transfer-fee"></span></div>
+      </section>
+      <details class="agent-trace" id="agent-trace" open>
+        <summary><strong>Run timeline</strong><span id="agent-timing">0 events</span></summary>
+        <ol id="agent-events" aria-label="Workflow events in chronological order"></ol>
+      </details>
+    </div>
+  </section>
   <section class="metrics" aria-label="Fleet summary">
     <div class="metric"><span class="metric-icon fleet" aria-hidden="true">▤</span><div><span>Active shipments</span><strong id="count-all">–</strong></div></div>
     <div class="metric"><span class="metric-icon warm" aria-hidden="true">↗</span><div><span>Temperature alerts</span><strong id="count-warm">–</strong></div></div>

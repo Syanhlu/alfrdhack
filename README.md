@@ -6,9 +6,12 @@ A wholesaler monitors refrigerated shipments across carriers. The dashboard flag
 
 ## Try the demo
 
-1. Open **Strawberries**. The last reading was 7.8°C against the shipment's 6°C upper limit. Review the carrier email draft.
-2. Under **Trip access**, open the receipt for truck TRK-042 or select **Verify signed feed**. The browser verifies the carrier's Ed25519 signature and expands the four-point preview to all twelve readings.
-3. Select **Table grapes** to see a stale sensor. On an unpaid trip, **Pay 0.01 test USDC** buys the signed report using the shared demo wallet. Repeating the purchase returns the existing receipt. A pending transfer stays pending until its original receipt can be checked.
+1. Open the dashboard. The Fleet agent automatically looks up the strawberry trip's existing receipt and checks it against the finalized Solana ledger. This opening check is read-only.
+2. Type **Which trucks need attention?** to inspect the carrier previews. Ask **Draft a carrier email for truck 42** to prepare a message about the strawberries warming to 7.8°C.
+3. Type **Buy the report for truck 18 and draft a carrier email**. The agent checks the existing receipt, requests one 0.01 test-USDC transfer if the trip is unpaid, checks the buyer's debit and carrier's credit on Solana, verifies the carrier's signed report and prepares the draft. Repeating the command reuses the existing receipt.
+4. Watch the workflow diagram and run timeline. The time beside each event is when the agent ran the check. The chain proof shows the original transfer slot, fee and settlement time. You can open its receipt in Solana Explorer.
+
+The command interface supports fleet checks, individual truck checks, a single-trip purchase, receipt lookup, report verification and email drafts. Its rule-based command runner has no paid model dependency. The server signs payment requests for the configured devnet wallet, and the browser verifies each carrier report against a pinned public key.
 
 ## What runs
 

@@ -1,3 +1,6 @@
+import { makeAgentRunner } from './agent-runner.js';
+import { mountAgentConsole } from './agent-ui.js';
+
 const carrierPublicKey = 'MCowBQYDK2VwAyEASIKNTBKDSb2sqajpP2ggd7vDfHMCkKPPBNyuaE9WTDs=';
 const $ = id => document.getElementById(id);
 const labels = { warm: 'Too warm', cold: 'Too cold', normal: 'In range', stale: 'Stale feed' };
@@ -165,13 +168,22 @@ function input(body, label, value, multiline, type = 'text') {
   body.append(caption, el);
   return el;
 }
+function draftMessage(t, receipt = access.get(t.id)) {
+  const proof = receiptUrl(receipt);
+  const receiptLine = proof ? '\n\nTrip payment receipt: ' + proof : '';
+  return {
+    subject: code(t) + ' · ' + labels[t.status] + ' · ' + t.cargo,
+    draft: drafts.get(incidentKey(t)) ?? ('Hello ' + t.carrier + ',\n\nWe are checking the ' + t.cargo.toLowerCase()
+      + ' shipment from ' + t.origin + ' to ' + t.destination + '. ' + assessment(t) + receiptLine
+      + '\n\nCould you confirm the current conditions and the action taken?\n\nThank you.'),
+  };
+}
 function showDraft(t) {
   const body = openDialog('Carrier email draft');
   body.append(element('p', 'Review and edit this draft before contacting ' + t.carrier + '.'));
-  const subj = input(body, 'Subject', code(t) + ' · ' + labels[t.status] + ' · ' + t.cargo, false);
-  const proof = receiptUrl(access.get(t.id) || {});
-  const receiptLine = proof ? '\n\nTrip payment receipt: ' + proof : '';
-  const draft = input(body, 'Message', drafts.get(incidentKey(t)) ?? ('Hello ' + t.carrier + ',\n\nWe are checking the ' + t.cargo.toLowerCase() + ' shipment from ' + t.origin + ' to ' + t.destination + '. ' + assessment(t) + receiptLine + '\n\nCould you confirm the current conditions and the action taken?\n\nThank you.'), true);
+  const message = draftMessage(t);
+  const subj = input(body, 'Subject', message.subject, false);
+  const draft = input(body, 'Message', message.draft, true);
   draft.addEventListener('input', () => drafts.set(incidentKey(t), draft.value));
   const actions = element('div', undefined, 'row-actions');
   const copy = button('Copy draft', async () => {
@@ -196,8 +208,8 @@ function showResolution(t) {
   note.oninput = () => note.setCustomValidity('');
   body.append(actions);
 }
-async function request(path, options) {
-  const response = await fetch(path, { cache: 'no-store', ...options });
+async function request(path, options = {}) {
+  const response = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(35000), ...options });
   const data = await response.json();
   return { data, ok: response.ok };
 }
@@ -221,68 +233,100 @@ function renderAccess() {
       const link = element('a', 'View payment receipt ↗', 'btn-link');
       link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link);
     }
-    if (!verified.has(id)) actions.append(button('Verify signed feed', () => verifyFeed(id), true));
+    if (!verified.has(id)) actions.append(button('Verify signed feed', () => askAgent('Verify the report for ' + id), true));
   } else if (a?.status === 'pending') {
     text = a.message || 'Payment pending. Check the existing receipt before retrying.';
-    actions.append(button('Check payment', () => refreshAccess(id)));
+    actions.append(button('Check payment', () => askAgent('Look up the receipt for ' + id)));
   } else if (a?.status === 'unavailable' || a?.status === 'failed') {
     text = a.message || 'Payment status could not be verified.';
-    actions.append(button('Check existing receipt', () => refreshAccess(id)));
+    actions.append(button('Check existing receipt', () => askAgent('Look up the receipt for ' + id)));
   } else {
     text = a?.message || 'A devnet payment buys access to this trip’s signed temperature feed.';
-    actions.append(button('Pay 0.01 test USDC', () => buyAccess(id), true), button('Check receipt', () => refreshAccess(id)));
+    actions.append(button('Pay 0.01 test USDC', () => askAgent('Buy the report for ' + id), true), button('Check receipt', () => askAgent('Look up the receipt for ' + id)));
   }
   $('access-status').textContent = text;
+}
+function showReceipt(id, data) {
+  // A slow read may have started just before the agent purchased this trip.
+  if (access.get(id)?.status === 'confirmed' && data.status === 'locked') return;
+  access.set(id, data);
+  if (id === selected) renderAccess();
+}
+async function readReceipt(id) {
+  const { data } = await request('/api/access?tripId=' + encodeURIComponent(id));
+  if (!data.status || data.status === 'unavailable') throw Error(data.message || 'The payment service returned an unreadable receipt.');
+  return data;
 }
 async function refreshAccess(id) {
   if (!online || inFlight.has(id)) return;
   inFlight.add(id); if (id === selected) renderAccess();
   try {
-    const { data } = await request('/api/access?tripId=' + encodeURIComponent(id));
-    access.set(id, data);
-  } catch { access.set(id, { status: 'failed', message: 'The payment service could not be reached.' }); }
-  finally { inFlight.delete(id); if (selected === id) renderAccess(); }
-}
-async function buyAccess(id) {
-  if (inFlight.has(id)) return;
-  inFlight.add(id); renderAccess();
-  try {
-    const { data } = await request('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tripId: id }) });
-    access.set(id, data);
+    showReceipt(id, await readReceipt(id));
   } catch {
-    access.set(id, { status: 'pending', message: 'The payment result is unknown. Check the existing payment.' });
+    if (access.get(id)?.status !== 'confirmed') showReceipt(id, { status: 'unavailable', message: 'The payment service could not be reached.' });
   } finally {
     inFlight.delete(id);
-    if (id === selected) renderAccess();
+    if (selected === id) renderAccess();
   }
+}
+async function buyTrip(id) {
+  const { data } = await request('/api/access', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tripId: id }),
+  });
+  if (!data.status || data.status === 'unavailable') throw Error(data.message || 'The payment outcome is unknown. Check this same receipt.');
+  return data;
+}
+async function loadProof(signature) {
+  const { ok, data } = await request('/api/proof?signature=' + encodeURIComponent(signature));
+  if (!ok) throw Error(data.message || 'The chain receipt could not be checked.');
+  return data;
 }
 async function verifyFeed(id) {
-  if (inFlight.has(id)) return;
-  inFlight.add(id); renderAccess();
-  let error;
-  try {
-    const { data, ok } = await request('/api/feed?tripId=' + encodeURIComponent(id));
-    if (!ok || !validTrip(data.trip) || data.trip.id !== id || data.simulated !== true) throw Error('The signed feed is unavailable.');
-    if (data.publicKey !== carrierPublicKey) throw Error('The report was signed by an unknown carrier key.');
-    const bytes = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
-    const key = await crypto.subtle.importKey('spki', bytes(carrierPublicKey), 'Ed25519', false, ['verify']);
-    const payload = JSON.stringify({ asOf: data.asOf, simulated: true, trip: data.trip });
-    const valid = await crypto.subtle.verify('Ed25519', key, bytes(data.signature), new TextEncoder().encode(payload));
-    if (!valid) throw Error('The carrier signature failed verification.');
-    trips = trips.map(t => t.id === id ? data.trip : t);
-    verified.add(id);
-  } catch (err) { error = err.message || 'Could not verify the signed feed.'; }
-  finally {
-    inFlight.delete(id);
-    if (id === selected) { render(); if (error) $('access-status').textContent = error; }
-  }
+  const { data, ok } = await request('/api/feed?tripId=' + encodeURIComponent(id));
+  if (!ok || !validTrip(data.trip) || data.trip.id !== id || data.simulated !== true) throw Error('The signed feed is unavailable.');
+  if (data.publicKey !== carrierPublicKey) throw Error('The report was signed by an unknown carrier key.');
+  const bytes = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+  const key = await crypto.subtle.importKey('spki', bytes(carrierPublicKey), 'Ed25519', false, ['verify']);
+  const payload = JSON.stringify({ asOf: data.asOf, simulated: true, trip: data.trip });
+  const valid = await crypto.subtle.verify('Ed25519', key, bytes(data.signature), new TextEncoder().encode(payload));
+  if (!valid) throw Error('The carrier signature failed verification.');
+  trips = trips.map(t => t.id === id ? data.trip : t);
+  verified.add(id);
+  if (selected === id) render();
+  return data.trip;
 }
+async function fetchTrips() {
+  const { data, ok } = await request('/api/trips');
+  if (!ok || !Array.isArray(data.trips) || !data.trips.length || !data.trips.every(validTrip) || data.simulated !== true) {
+    throw Error('The carrier feed could not be loaded.');
+  }
+  trips = data.trips.map(trip => {
+    const previous = trips.find(t => t.id === trip.id);
+    if (verified.has(trip.id) && previous?.sampledAt === trip.sampledAt) return previous;
+    verified.delete(trip.id);
+    return trip;
+  });
+  if (!trips.some(t => t.id === selected)) selected = trips[0].id;
+  asOf = data.asOf; online = true; render();
+  return trips;
+}
+function askAgent(text) {
+  agentConsole.submit(text);
+  document.getElementById('agent-console')?.scrollIntoView({ block: 'start' });
+}
+
+const run = makeAgentRunner({
+  getSelected: current, getTrips: () => trips, fetchTrips,
+  receipt: readReceipt, buy: buyTrip, chain: loadProof, verify: verifyFeed, draft: draftMessage,
+  onReceipt: showReceipt,
+  select(id) {
+    if (trips.some(t => t.id === id) && selected !== id) { selected = id; render(); }
+  },
+});
+const agentConsole = mountAgentConsole({ run });
 render();
 new ResizeObserver(drawChart).observe($('history'));
 try {
-  const { data, ok } = await request('/api/trips');
-  if (ok && Array.isArray(data.trips) && data.trips.length && data.trips.every(validTrip)) {
-    trips = data.trips; selected = (trips.find(t => t.status === 'warm') || trips[0]).id;
-    asOf = data.asOf; online = true; render(); await refreshAccess(selected);
-  }
-} catch { /* Static preview uses the same clearly labelled sample scenarios. */ }
+  await fetchTrips();
+  if (!access.size) await agentConsole.submit('Look up the receipt for truck 42', { automatic: true });
+} catch { /* The static fleet preview remains usable if the service is offline. */ }

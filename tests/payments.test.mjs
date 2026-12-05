@@ -41,7 +41,8 @@ test('the first purchase sends the fixed devnet payment; replay returns the stor
   const paid = await purchase(trip);
   assert.equal(paid.status, 'confirmed');
   assert.ok(paid.explorerUrl.endsWith(transfer.signature + '?cluster=devnet'));
-  assert.deepEqual(await purchase(trip), paid);
+  assert.equal(paid.reused, false);
+  assert.deepEqual(await purchase(trip), { ...paid, reused: true });
   assert.equal(posts.length, 1);
   assert.deepEqual(JSON.parse(posts[0].body), { sourceCustodyWalletId: wallet.id, destination: carrier, token: mint, amount: '0.01', memo: transfer.memo });
 });
