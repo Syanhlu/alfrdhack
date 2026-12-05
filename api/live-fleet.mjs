@@ -20,11 +20,11 @@ export function summarizeReadings(rows) {
   if (rows.length > 2) {
     const outside = rows.filter(row => row.temp > 6 || row.temp < 0);
     const examples = outside.slice(0, 5).map(row => row.tripId + ' ' + row.temp.toFixed(1) + '°C, door ' + row.door);
-    return rows.length + ' trucks checked. ' + outside.length + ' outside the demo range (0–6°C).'
+    return rows.length + ' trucks checked. ' + outside.length + ' outside the monitoring range (0–6°C).'
       + (examples.length ? ' Flagged: ' + examples.join(' · ') + (outside.length > examples.length ? ' …' : '') : '');
   }
   return rows.map(s => s.tripId + ' ' + s.temp.toFixed(1) + '°C, door ' + s.door
-    + (s.temp > 6 ? ', above demo limit' : s.temp < 0 ? ', below demo limit' : ', within demo range')).join(' · ');
+    + (s.temp > 6 ? ', above 6°C' : s.temp < 0 ? ', below 0°C' : ', within 0–6°C')).join(' · ');
 }
 
 export default async function liveFleet(req, res) {
@@ -104,7 +104,7 @@ export default async function liveFleet(req, res) {
       if (!start) lastSensorReply = performance.now();
       if (detailed) {
         const {tripId,sensorId,message} = event;
-        step(start ? 'sensor-request' : 'sensor-reply', start ? 'Pi polled the simulated sensor.' : 'Sensor replied to the Pi.',
+        step(start ? 'sensor-request' : 'sensor-reply', start ? 'Pi polled the truck sensor.' : 'Sensor replied to the Pi.',
           event.at,start ? 0 : event.durationMs,{tripId,sensorId,message});
       }
     });
