@@ -3,9 +3,9 @@ import {Connection,Keypair,PublicKey} from '@solana/web3.js';
 import {dockTrips,arrivedAt} from '../carrier/dock.mjs';
 import {piCarrierWallet} from '../lib/payments.mjs';
 import {piOrigin} from '../lib/pi-origin.mjs';
-import {booking,checkEvidence,fundInstructions,readEscrow,settleInstructions,stateSize,submitDockTransaction} from '../lib/dock-escrow.mjs';
+import {booking,checkEvidence,fundInstructions,publishReportInstructions,readReport,readEscrow,reportSize,settleInstructions,stateSize,submitDockTransaction} from '../lib/dock-escrow.mjs';
 
-export async function runDock(b,{account,rent,send,evidence}, fund) {
+export async function runDock(b,{account,reportAccount,rent,reportRent,send,evidence}, fund) {
   let state=readEscrow(b,await account());
   if (fund && state.status==='unfunded') {
     try { await send(fundInstructions(b,await rent())); }
@@ -13,13 +13,22 @@ export async function runDock(b,{account,rent,send,evidence}, fund) {
     state=readEscrow(b,await account());
   }
   if (fund && state.status==='funded') {
-    const proof=await evidence();
-    try {await send(settleInstructions(b,proof));}
+    let proof=readReport(b,await reportAccount());
+    if (!proof) {
+      const signed=await evidence();
+      try {await send(publishReportInstructions(b,signed,await reportRent()));}
+      catch (error) {if (!readReport(b,await reportAccount())) throw error;}
+      proof=readReport(b,await reportAccount());
+      if (!proof) throw Error('Report publication not confirmed');
+    }
+    try {await send(settleInstructions(b));}
     catch (error) { if (readEscrow(b,await account()).status==='funded') throw error; }
     state=readEscrow(b,await account());
     if (state.status!=='resolved' && state.fingerprint!==proof.fingerprint) throw Error('Fingerprint mismatch');
   }
-  return state;
+  const published=readReport(b,await reportAccount());
+  if (published && state.fingerprint && published.fingerprint!==state.fingerprint) throw Error('Fingerprint mismatch');
+  return {...state,reportPublished:!!published};
 }
 
 export default async function dock(req,res) {
@@ -47,8 +56,9 @@ export default async function dock(req,res) {
     const conn=new Connection('https://api.devnet.solana.com','confirmed');
     const b=await booking(new PublicKey(process.env.DOCK_PROGRAM_ID),buyer.publicKey,new PublicKey(piCarrierWallet()),
       new PublicKey(oracleKey.export({format:'der',type:'spki'}).subarray(-32)),input.tripId,arrivedAt/1000);
-    const links={escrow:b.state.toBase58(),vault:b.vault.toBase58(),trip:input.tripId};
+    const links={escrow:b.state.toBase58(),vault:b.vault.toBase58(),report:b.report.toBase58(),trip:input.tripId};
     const status=()=>conn.getAccountInfo(b.state,'confirmed');
+    const reportAccount=()=>conn.getAccountInfo(b.report,'confirmed');
     const program=await conn.getAccountInfo(b.program);
     if (!program?.executable) return res.status(503).json({message:'The configured escrow program is unavailable on devnet.'});
     async function evidence() {
@@ -60,19 +70,23 @@ export default async function dock(req,res) {
     if (download) {
       const current=readEscrow(b,await status());
       if (!current.fingerprint) return res.status(409).json({message:'No evidence has settled this booking.'});
-      const proof=await evidence();
+      const proof=readReport(b,await reportAccount());
+      if (!proof) return res.status(409).json({message:'No on-chain report is available for this booking.'});
       if (proof.fingerprint!==current.fingerprint) throw Error('Stored evidence differs');
       res.setHeader('Content-Disposition','attachment; filename="'+input.tripId+'-dock-evidence.json"');
-      return res.status(200).json({...links,fingerprint:proof.fingerprint,piKey:pin,
+      return res.status(200).json({...links,source:'on-chain-report',fingerprint:proof.fingerprint,piKey:pin,
         message:proof.message.toString('base64'),signature:proof.signature.toString('base64')});
     }
-    const deps={account:status,rent:()=>conn.getMinimumBalanceForRentExemption(stateSize),
+    const deps={account:status,reportAccount,rent:()=>conn.getMinimumBalanceForRentExemption(stateSize),
+      reportRent:()=>conn.getMinimumBalanceForRentExemption(reportSize),
       send:instructions=>submitDockTransaction(conn,buyer,instructions),evidence};
     try { return res.status(200).json({...links,...await runDock(b,deps,post)}); }
     catch {
       const current=readEscrow(b,await status());
-      return res.status(503).json({...links,...current,message:current.status==='funded'?
-        'The 1.00 devnet USDC is in escrow. Resume this booking to check the arrival and release it.':
+      const reportPublished=!!readReport(b,await reportAccount());
+      return res.status(503).json({...links,...current,reportPublished,message:current.status==='funded'?
+        (reportPublished?'The arrival report is on-chain. Resume this booking to settle from it.':
+        'The 1.00 devnet USDC is in escrow. Resume this booking to publish the arrival report and settle it.'):
         'Could not confirm settlement. Recheck this booking before retrying.'});
     }
   } catch {return res.status(503).json({message:'Could not verify the escrow on devnet.'});}

@@ -4,7 +4,7 @@ Cold Relay helps a strawberry wholesaler decide which incoming delivery needs a 
 
 ## Freight settlement at the dock
 
-Open **Dock payout** for two fixed strawberry arrival replays. Each reserves 1.00 devnet USDC. The Pi checks 71 readings from the final seven minutes and signs how many fell outside the agreed 0–6°C range. Zero excursions releases the full deposit. Any excursion holds the full amount for inspection. The raw readings stay on the Pi. [Program and setup](programs/dock/README.md)
+Open **Dock payout** for two fixed strawberry arrival replays. Each reserves 1.00 devnet USDC. The Pi checks 71 readings from the final seven minutes and signs how many fell outside the agreed 0–6°C range. The signed report is published to a Solana account before a separate settlement transaction reads it. Zero excursions releases the full deposit. Any excursion holds the full amount for inspection. The raw readings stay on the Pi. The dashboard links to both the escrow and its stored report. [Program and setup](programs/dock/README.md)
 
 ## Try the two workspaces
 

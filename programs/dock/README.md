@@ -1,6 +1,6 @@
 # Dock escrow
 
-One booking reserves 1.00 devnet USDC (1,000,000 token units) in an SPL Token account controlled by a program-derived address. Every transfer and its corresponding state transition execute in the same transaction. The buyer funds the booking once. The API then submits the signed dock arrival without another approval. A confirmed booking can be retried after an interruption. The program rejects repeat settlement.
+One booking reserves 1.00 devnet USDC (1,000,000 token units) in an SPL Token account controlled by a program-derived address. Every transfer and its corresponding state transition execute in the same transaction. The buyer funds the booking once. The API then publishes the signed dock arrival to a program-owned account and, after confirming publication, submits a separate settlement transaction that reads that account. A confirmed booking can be retried after an interruption. The program rejects repeat settlement.
 
 | Evidence for the booked journey | Carrier receives | Remains in escrow |
 | --- | ---: | ---: |
@@ -14,7 +14,11 @@ The 0–6°C range is the agreed term for these two strawberry bookings. Air tem
 
 The fixed replay uses TRK-081 and TRK-072 arriving at 12:07 UTC on 5 December 2026. The Pi reconstructs 71 virtual readings six seconds apart. It archives the readings privately with a random salt and signs an 87-byte summary. The message contains the domain CRDOCK02, truck number, arrival time, carrier wallet, sample count, excursion count, agreed limits in tenths of a degree and a salted SHA-256 fingerprint of the private record. Both parties can download the signed summary. Only the Pi keeps the individual readings and salt. The program trusts the configured Pi to count excursions accurately. Its signature identifies the source, and the fingerprint binds that source to a particular record.
 
-Solana verifies the signature through its Ed25519 precompile. The escrow requires the immediately preceding instruction to verify the configured Pi key and a self-contained message matching the booking. It checks the chain clock before settlement and retains the SHA-256 fingerprint of those exact bytes. The demo replays a past arrival. A physical deployment needs its own authenticated arrival event and sensor history.
+Solana verifies the signature through its Ed25519 precompile during report publication (instruction 3). Publication requires the immediately preceding instruction to verify the configured Pi key and a self-contained message matching the funded booking. It checks the chain clock, sample count and limits, then stores the 87-byte summary followed by its 64-byte signature in a 151-byte account. The account address is derived with `createWithSeed(buyer, "report-<truck-number>-<arrival-seconds>", program)`. Account creation and publication are atomic; the program rejects overwrites.
+
+Settlement (instruction 1) reads that stored account, validates its address, owner, size and booking fields, and pays only when its excursion count is zero. It takes no off-chain report or signature-verification instruction. The escrow retains the SHA-256 fingerprint of the stored summary. Downloads also read the signed summary from Solana, so settlement retries and evidence downloads no longer require the Pi once the report is published. The raw temperatures and salt remain private on the Pi: storing its report on-chain does not independently validate its measurements or excursion count.
+
+The demo replays a past arrival. A physical deployment needs its own authenticated arrival event and sensor history.
 
 ## Build and run locally
 
@@ -22,7 +26,7 @@ From the repository root, with Solana's cargo-build-sbf and Node installed:
 
 ```sh
 npm ci
-cargo build-sbf --manifest-path programs/dock/Cargo.toml --sbf-out-dir target/deploy
+cargo build-sbf --arch v0 --manifest-path programs/dock/Cargo.toml --sbf-out-dir target/deploy
 npm run test:dock
 ```
 
@@ -32,4 +36,6 @@ The test runs the compiled program, token program, Ed25519 verification, deposit
 
 Deploy the compiled program on devnet before configuring the dashboard. Set `DOCK_PROGRAM_ID` to its program address and `DOCK_BUYER_SIGNING_KEY` to the base64 PKCS8 Ed25519 key for a dedicated **devnet-only** demo buyer. Fund that wallet with test SOL for fees and rent and up to 2.00 devnet USDC in its associated token account for the two fixed bookings. The carrier's USDC account is created idempotently as part of settlement. Use the existing `PI_CARRIER_WALLET`, `STRAWBERRY_PUBLIC_KEY`, `STRAWBERRY_ORIGIN` and `STRAWBERRY_TOKEN`. Install `carrier/dock.mjs` alongside the updated `carrier/server.mjs`. The dashboard shows configuration status until the contract and keys are available.
 
-`GET /api/dock?tripId=TRK-072` reads escrow state. The dashboard's explicit funding button posts only a fixed trip ID. The backend deposits the holdback, verifies the signed arrival and submits settlement. If the Pi or RPC is interrupted, resume the same booking. Only two fixed bookings are exposed. Each escrow address is derived from the buyer, program, trip and arrival. The escrow and its fingerprint can be inspected by address on Solana Explorer. The joint-resolution instruction builder is exported from `lib/dock-escrow.mjs` for use by both signers. This prototype has not received an independent contract audit.
+`GET /api/dock?tripId=TRK-072` reads escrow state and reports whether its signed report is published. The dashboard's explicit funding button posts only a fixed trip ID. The backend deposits the holdback, verifies and publishes the signed arrival, then settles from the stored report. This uses three transactions on a fresh booking and requires additional test SOL for the report account's rent and publication fee. If the Pi or RPC is interrupted, resume the same booking; an already published report is reused without fetching the Pi. Only two fixed bookings are exposed. Each escrow address is derived from the buyer, program, trip and arrival. Both the escrow and the stored report have Solana Explorer links. The joint-resolution instruction builder is exported from `lib/dock-escrow.mjs` for use by both signers. This prototype has not received an independent contract audit.
+
+Deploy the updated program and backend together: the old settlement instruction supplied the instructions sysvar, while the new one supplies the stored report account. Previously settled bookings cannot be replayed or retroactively published through this flow. For a fresh two-case demo, deploy under a new program ID and configure `DOCK_PROGRAM_ID` accordingly; existing escrows remain under their original program. Keep the original program and signing configuration available for resolving any old held funds.

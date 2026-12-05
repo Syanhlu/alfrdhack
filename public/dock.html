@@ -19,7 +19,7 @@
     <header class="live-heading"><div><h1>Dock payout</h1><p>Strawberry freight · Arrival replay</p></div></header>
     <section id="dock" class="live-request" aria-label="Freight settlement">
       <h2>Settle the carrier’s 1.00 USDC</h2>
-      <p>The Pi checks 71 readings from the final seven minutes and signs a summary. If all are within 0–6°C, the carrier receives the full payment. One reading outside that range holds the full amount for inspection.</p>
+      <p>The Pi checks 71 readings from the final seven minutes and signs a summary, which is published on Solana. The contract reads that stored report: if all readings are within 0–6°C, the carrier receives the full payment. One reading outside that range holds the full amount for inspection.</p>
       <label for="dock-trip">Shipment</label>
       <select id="dock-trip"><option value="TRK-081">TRK-081 · Within range</option><option value="TRK-072">TRK-072 · Trailer warmed</option></select>
       <div class="row-actions live-actions">
@@ -28,7 +28,9 @@
       </div>
       <p role="status">Checking escrow…</p>
       <a class="dock-account" hidden target="_blank" rel="noopener noreferrer">View escrow on Solana Explorer ↗</a>
-      <details hidden><summary>Signed evidence fingerprint</summary><code style="overflow-wrap:anywhere"></code><p><a>Download signed arrival summary</a></p></details>
+      <p class="dock-report-status" role="status"></p>
+      <a class="dock-report" hidden target="_blank" rel="noopener noreferrer">View stored report on Solana Explorer ↗</a>
+      <details hidden><summary>Signed evidence fingerprint</summary><code style="overflow-wrap:anywhere"></code><p><a>Download signed arrival summary from Solana</a></p></details>
     </section>
   </main>
 </body>

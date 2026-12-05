@@ -9,7 +9,7 @@ import {LiteSVM,FailedTransactionMetadata} from 'litesvm';
 import {Keypair,PublicKey,Transaction} from '@solana/web3.js';
 import {AccountLayout,MintLayout,TOKEN_PROGRAM_ID} from '@solana/spl-token';
 import {arrivedAt,dockEvidence} from '../../carrier/dock.mjs';
-import {mint,booking,stateSize,fundInstructions,checkEvidence,settleInstructions,resolveInstructions,readEscrow} from '../../lib/dock-escrow.mjs';
+import {mint,booking,stateSize,reportSize,fundInstructions,checkEvidence,publishReportInstructions,readReport,settleInstructions,resolveInstructions,readEscrow} from '../../lib/dock-escrow.mjs';
 
 test('SPL escrow moves the exact funds based on the signed arrival and protects the claim', async t=>{
   const vm=new LiteSVM(), program=Keypair.generate().publicKey;
@@ -55,25 +55,40 @@ test('SPL escrow moves the exact funds based on the signed arrival and protects 
     assert.equal(proof.message[50],archive.readings.filter(row=>row.temp<0 || row.temp>6).length);
     assert.deepEqual(proof.message.subarray(55),createHash('sha256').update(Buffer.from(archive.salt,'hex')).update(JSON.stringify(archive.readings)).digest());
     const first=vm.getAccount(b.destination)?balance(b.destination):0n;
-    send(settleInstructions(b,proof),[buyer],false); // Signed arrival, before the booked time.
+    send(publishReportInstructions(b,proof,rent(reportSize)),[buyer],false); // Signed arrival, before the booked time.
+    send(settleInstructions(b),[buyer],false); // No published report.
     time(arrival);
     for (const [offset,value] of [[49,70],[50,72],[53,61]]) {
       const invalid=Buffer.from(proof.message); invalid[offset]=value;
-      send(settleInstructions(b,{message:invalid,signature:sign(null,invalid,keys.privateKey)}),[buyer],false);
+      send(publishReportInstructions(b,{message:invalid,signature:sign(null,invalid,keys.privateKey)},rent(reportSize)),[buyer],false);
       assert.equal(balance(b.vault),1_000_000n);
     }
     const bad=Buffer.from(proof.message);bad[50]^=1;
-    send(settleInstructions(b,{...proof,message:bad}),[buyer],false);
+    send(publishReportInstructions(b,{...proof,message:bad},rent(reportSize)),[buyer],false);
     const other=generateKeyPairSync('ed25519');
-    send(settleInstructions({...b,oracle:new PublicKey(other.publicKey.export({type:'spki',format:'der'}).subarray(-32))},
-      {...proof,signature:sign(null,proof.message,other.privateKey)}),[buyer],false);
+    send(publishReportInstructions({...b,oracle:new PublicKey(other.publicKey.export({type:'spki',format:'der'}).subarray(-32))},
+      {...proof,signature:sign(null,proof.message,other.privateKey)},rent(reportSize)),[buyer],false);
     let sends=0;
-    const deps={account:async()=>vm.getAccount(b.state),rent:async()=>rent(stateSize),
+    const deps={account:async()=>vm.getAccount(b.state),reportAccount:async()=>vm.getAccount(b.report),
+      rent:async()=>rent(stateSize),reportRent:async()=>rent(reportSize),
       send:async instructions=>{sends++;send(instructions);},evidence:async()=>proof};
     const unavailable={...deps,evidence:async()=>{throw Error('Pi offline');}};
     await assert.rejects(runDock(b,unavailable,true), /Pi offline/);
     assert.equal(balance(b.vault),1_000_000n);
-    const settled=await runDock(b,deps,true);
+    // Publication survives independently, with no payout yet. The Pi can now go offline.
+    send(publishReportInstructions(b,proof,rent(reportSize)));
+    assert.equal(balance(b.vault),1_000_000n);
+    assert.equal(readReport(b,vm.getAccount(b.report)).fingerprint,proof.fingerprint);
+    const overwrite=publishReportInstructions(b,proof,rent(reportSize)).slice(1);
+    send(overwrite,[buyer],false);
+    const fake=Keypair.generate().publicKey;
+    vm.setAccount(fake,{...vm.getAccount(b.report)});
+    send(settleInstructions({...b,report:fake}),[buyer],false);
+    const stored=vm.getAccount(b.report);
+    vm.setAccount(b.report,{...stored,owner:TOKEN_PROGRAM_ID});
+    send(settleInstructions(b),[buyer],false);
+    vm.setAccount(b.report,stored);
+    const settled=await runDock(b,unavailable,true);
     assert.equal(settled.paidMicros,expected);
     await runDock(b,deps,true);
     assert.equal(sends,1,'a settled booking cannot send a second payout');
@@ -82,7 +97,7 @@ test('SPL escrow moves the exact funds based on the signed arrival and protects 
     const state=readEscrow(b,vm.getAccount(b.state));
     assert.equal(state.status,expected===0?'review':'paid');
     assert.equal(state.fingerprint,proof.fingerprint);
-    send(settleInstructions(b,proof),[buyer],false);
+    send(settleInstructions(b),[buyer],false);
     if(state.status==='review') {
       const resolution=resolveInstructions(b,50_000);
       resolution.at(-1).keys.find(m=>m.pubkey.equals(carrier.publicKey)).isSigner=false;
@@ -107,13 +122,14 @@ test('SPL escrow moves the exact funds based on the signed arrival and protects 
   const proof=checkEvidence(b,{message:message.toString('base64'),
     signature:sign(null,message,keys.privateKey).toString('base64')},pub.toString('base64'));
   let transactions=0;
-  const deps={account:async()=>vm.getAccount(b.state),rent:async()=>rent(stateSize),
+  const deps={account:async()=>vm.getAccount(b.state),reportAccount:async()=>vm.getAccount(b.report),
+    rent:async()=>rent(stateSize),reportRent:async()=>rent(reportSize),
     send:async ixs=>{transactions++;send(ixs,[buyer,secondBuyer]);},
     evidence:async()=>proof};
   assert.equal((await runDock(b,deps,false)).status,'unfunded');
   assert.equal(transactions,0);
   assert.equal((await runDock(b,deps,true)).status,'review');
-  assert.equal(transactions,2,'one funding transaction and one automatic settlement');
+  assert.equal(transactions,3,'funding, report publication, then settlement from the report account');
   assert.equal(readEscrow(b,vm.getAccount(b.state)).status,'review');
   assert.equal(balance(b.vault),1_000_000n);
 });

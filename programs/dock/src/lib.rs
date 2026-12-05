@@ -23,6 +23,7 @@ const USDC: Pubkey = pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
 const TOTAL: u64 = 1_000_000; // Six USDC decimals.
 const SIZE: usize = 179;
 const REPORT: usize = 87;
+const STORED_REPORT: usize = REPORT + 64;
 const BAD: ProgramError = ProgramError::InvalidAccountData;
 
 // State: status, trip, arrival (LE), vault bump, buyer, carrier, Pi, vault, paid (LE), SHA-256.
@@ -78,7 +79,7 @@ fn transfer<'a>(
         invoke_signed(&ix, &accounts, seeds)
     }
 }
-// Accept exactly one self-contained Ed25519 verification immediately before settlement.
+// Accept exactly one self-contained Ed25519 verification immediately before publication.
 // No cross-instruction offsets; a successful precompile has verified these exact bytes.
 fn report_from_precompile(ixs: &AccountInfo, oracle: &Pubkey) -> Result<Vec<u8>, ProgramError> {
     check(get_stack_height() == 1)?;
@@ -94,7 +95,33 @@ fn report_from_precompile(ixs: &AccountInfo, oracle: &Pubkey) -> Result<Vec<u8>,
             && b[14..16] == [255, 255]
             && &b[16..48] == oracle.as_ref(),
     )?;
-    Ok(b[112..].to_vec())
+    let mut record = b[112..].to_vec();
+    record.extend_from_slice(&b[48..112]);
+    Ok(record)
+}
+
+fn report_account(id: &Pubkey, state: &[u8], report: &AccountInfo) -> ProgramResult {
+    let seed = format!("report-{}-{}", state[1], amount(&state[2..10])?);
+    check(
+        report.owner == id
+            && report.data_len() == STORED_REPORT
+            && *report.key == Pubkey::create_with_seed(&key(&state[11..43])?, &seed, id).map_err(|_| BAD)?,
+    )
+}
+
+fn check_report(state: &[u8], report: &[u8]) -> ProgramResult {
+    check(
+        report.len() == REPORT
+            && &report[..8] == b"CRDOCK02"
+            && report[8..17] == state[1..10]
+            && report[17..49] == state[43..75]
+            && Clock::get()?.unix_timestamp >= 0
+            && Clock::get()?.unix_timestamp as u64 >= amount(&state[2..10])?
+            && report[49] == 71
+            && report[50] <= report[49]
+            && report[51..55] == [0, 0, 60, 0]
+            && report[55..].iter().any(|&b| b != 0),
+    )
 }
 
 fn process(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
@@ -135,6 +162,17 @@ fn process(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult 
         s[107..139].copy_from_slice(vault.key.as_ref());
         return Ok(());
     }
+    if op == 3 {
+        let s = state.try_borrow_data()?;
+        check(data.len() == 1 && s[0] == 1)?;
+        let published = next_account_info(iter)?;
+        report_account(id, &s, published)?;
+        check(published.is_writable && published.try_borrow_data()?.iter().all(|&x| x == 0))?;
+        let record = report_from_precompile(next_account_info(iter)?, &key(&s[75..107])?)?;
+        check_report(&s, &record[..REPORT])?;
+        published.try_borrow_mut_data()?.copy_from_slice(&record);
+        return Ok(());
+    }
     let vault = next_account_info(iter)?;
     let authority = next_account_info(iter)?;
     let dst = next_account_info(iter)?;
@@ -152,21 +190,11 @@ fn process(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult 
     )?;
     if op == 1 {
         check(data.len() == 1 && s[0] == 1)?;
-        let report = report_from_precompile(next_account_info(iter)?, &key(&s[75..107])?)?;
-        check(
-            &report[..8] == b"CRDOCK02"
-                && report[8..17] == s[1..10]
-                && report[17..49] == s[43..75]
-                && Clock::get()?.unix_timestamp >= 0
-                && Clock::get()?.unix_timestamp as u64 >= amount(&s[2..10])?,
-        )?;
-        // The pinned Pi attests sample coverage, excursions, agreed bounds and a private-record digest.
-        check(
-            report[49] == 71
-                && report[50] <= report[49]
-                && report[51..55] == [0, 0, 60, 0]
-                && report[55..].iter().any(|&b| b != 0),
-        )?;
+        let published = next_account_info(iter)?;
+        report_account(id, &s, published)?;
+        let record = published.try_borrow_data()?;
+        let report = &record[..REPORT];
+        check_report(&s, report)?;
         let (status, paid) = if report[50] == 0 { (2, TOTAL) } else { (4, 0) };
         if paid > 0 {
             transfer(vault, dst, authority, mint, program, paid, &[seeds])?;
@@ -174,7 +202,7 @@ fn process(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult 
         let mut s = state.try_borrow_mut_data()?;
         s[0] = status;
         s[139..147].copy_from_slice(&paid.to_le_bytes());
-        s[147..179].copy_from_slice(hash(&report).as_ref());
+        s[147..179].copy_from_slice(hash(report).as_ref());
         return Ok(());
     }
     // Joint resolution also provides recovery if the Pi is unavailable.
