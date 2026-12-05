@@ -7,9 +7,13 @@ export const validWalletAddress = value => typeof value === 'string' && /^[1-9A-
 const steps = ['received', 'sensors-read', 'response-ready'];
 export const maxRequestAgeMs = 90_000;
 const skewMs = 30_000;
-export const sensorMessageFor = request => request.positions
-  ? 'Read trailer temperature, door state and simulated GPS position'
-  : 'Read trailer temperature and door state';
+export const fleetRequestMessage = 'Read trailer temperature, door state and GPS position for all 50 UK trucks.';
+export function sensorMessageFor(request) {
+  if (!request.positions) return 'Read trailer temperature and door state';
+  // In-flight traces from the prior gateway must keep their exact signed instruction.
+  return request.message?.includes('simulated GPS position') ? 'Read trailer temperature, door state and simulated GPS position'
+    : 'Read trailer temperature, door state and GPS position';
+}
 export const sensorIdFor = tripId => 'probe-' + tripId.slice(4);
 const validDuration = value => Number.isInteger(value) && value >= 0 && value <= maxRequestAgeMs;
 

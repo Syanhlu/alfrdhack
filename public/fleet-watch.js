@@ -1,40 +1,36 @@
-// One timer owns the deadline and cadence. A late or slow scan never creates a backlog.
+// Only one fleet read can be in flight, including across a tab hide/show.
 export function startFleetWatch(poll, changed) {
-  const startedAt = Date.now();
-  const durationMs = 10 * 60_000;
-  const state = { status:'watching', elapsedMs:0, polling:false, updates:0, lastAt:null, error:'' };
-  let nextAt = startedAt;
+  const state = { active:false, polling:false, updates:0, lastAt:null, error:'' };
+  let timer, nextAt=0;
+  const publish = () => changed({...state});
 
-  function publish() {
-    if (state.status === 'watching') state.elapsedMs = Math.min(durationMs, Date.now() - startedAt);
-    changed({...state});
-  }
-  function stop(status = 'stopped') {
-    if (state.status !== 'watching') return;
-    clearInterval(timer);
-    state.elapsedMs = Math.min(durationMs, Date.now() - startedAt);
-    state.status = status;
-    publish();
+  function schedule() {
+    clearTimeout(timer);
+    if (state.active && !state.polling) timer=setTimeout(tick,Math.max(0,nextAt-Date.now()));
   }
   async function tick() {
-    const now = Date.now();
-    if (now >= startedAt + durationMs) return stop('complete');
-    if (state.polling || now < nextAt) return publish();
-    nextAt = now + 6000;
-    state.polling = true;
+    state.polling=true;
+    nextAt=Date.now()+6000;
     publish();
     try {
-      state.lastAt = await poll();
+      state.lastAt=await poll();
       state.updates++;
-      state.error = '';
+      state.error='';
     } catch (error) {
-      state.error = error?.message || 'Fleet scan failed.';
+      state.error=error?.message || 'Fleet scan failed.';
     } finally {
-      state.polling = false;
+      state.polling=false;
       publish();
+      schedule();
     }
   }
-  const timer = setInterval(tick, 1000);
-  void tick();
-  return stop;
+  return {
+    setActive(active, waitForNext=false) {
+      if (state.active===active) return;
+      state.active=active;
+      if (active && !state.polling) nextAt=Date.now()+(waitForNext?6000:0);
+      publish();
+      schedule();
+    },
+  };
 }

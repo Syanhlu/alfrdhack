@@ -23,7 +23,7 @@ function explorer(kind, value, text) {
 function mountMemoPanel(root) {
   root.innerHTML = `
     <header class="memo-head"><div><h2>Wallet messages</h2>
-      <p>Send one fleet request on Solana devnet. The Pi carrier wallet replies with the readings. The ten-minute watch uses a separate, free connection.</p></div>
+      <p>Follow the request from the agent wallet and the reply from the carrier. Each memo has a receipt on Solana devnet.</p></div>
       <button class="btn primary" id="memo-publish" type="button" disabled>Send fleet request on devnet</button></header>
     <div class="memo-wallets">
       <div><span>Agent message wallet <small id="memo-agent-activity" hidden></small></span><div id="memo-agent">Loading address…</div></div>

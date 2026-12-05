@@ -3,6 +3,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
+import { fleetRequestMessage } from './protocol.mjs';
 import { fleetRoutes } from '../public/fleet-routes.mjs';
 import { decodeFleetMemos, encodeFleetMemos } from '../public/fleet-memo-codec.mjs';
 import { prepareMemoBatch, publishMemoBatch } from './memo-chain.mjs';
@@ -67,7 +68,7 @@ export function openMemoDesk({stateDir, agent, carrier, readFleet, prepare=prepa
     try {
       if (!isDeepStrictEqual(job.wallets,wallets)) throw Error('Message wallet configuration changed during publishing.');
       const request = {requestId:job.id,requestedAt:job.createdAt,view:'fleet',tripIds:fleetRoutes.map(r=>r.id),
-        message:'Read trailer temperature, door state and simulated GPS position for all 50 UK trucks.',positions:true};
+        message:job.message ?? 'Read trailer temperature, door state and simulated GPS position for all 50 UK trucks.',positions:true};
       const makeParts = async(kind, data) => (await encodeFleetMemos(kind,data)).map(memo=>({memo,status:'queued'}));
       if (!job.request.parts.length) {job.request.parts=await makeParts('request',request);save();}
       const received = await deliver('request',agent,carrier.address);
@@ -93,7 +94,7 @@ export function openMemoDesk({stateDir, agent, carrier, readFleet, prepare=prepa
   function kick() {void run().catch(error=>console.error('Memo journal unavailable',error?.code));}
   function start() {
     if (working || (job && Date.now()-Date.parse(job.createdAt)<cooldown)) return snapshot();
-    job={id:randomUUID(),wallets,createdAt:stamp(),status:'publishing',request:{parts:[]},reply:{parts:[]}};
+    job={id:randomUUID(),wallets,message:fleetRequestMessage,createdAt:stamp(),status:'publishing',request:{parts:[]},reply:{parts:[]}};
     save();kick();
     return snapshot();
   }

@@ -6,12 +6,13 @@
   <meta name="theme-color" content="#182822">
   <title>Strawberry fleet · Cold Relay</title>
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/agent.css">
   <link rel="stylesheet" href="/receiving.css">
-  <link rel="stylesheet" href="/journey-verifier.css">
   <link rel="stylesheet" href="/live-fleet.css">
   <link rel="stylesheet" href="/fleet-map.css">
   <link rel="stylesheet" href="/fleet-memos.css">
+  <link rel="stylesheet" href="/fleet-reports.css">
+  <link rel="stylesheet" href="/fleet-desk.css">
+  <script type="module" src="/fleet-reports.js"></script>
   <script type="module" src="/app.js"></script>
   <script type="module" src="/fleet-map.js"></script>
   <script type="module" src="/fleet-memos.js"></script>
@@ -22,7 +23,7 @@
   <div class="wrap mast-inner">
     <a href="#main" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
     <nav class="mast-nav" aria-label="Workspace">
-      <a href="#live-fleet">Live fleet</a><a href="#fleet-memos">Wallets</a><a href="#receiving-case">Journey replay</a><a href="#agent-console">Agent</a>
+      <a href="#fleet-map">Fleet map</a><a href="#fleet-reports">Reports</a><a href="#fleet-activity">Activity</a><a href="#fleet-memos">Wallets</a>
     </nav>
     <span class="network"><i></i>Solana devnet</span>
   </div>
@@ -30,30 +31,30 @@
 <main id="main" class="wrap" tabindex="-1">
   <section id="live-fleet" aria-labelledby="live-title">
     <header class="live-heading">
-      <div><h1 id="live-title">Strawberry fleet</h1><p>Follow 50 refrigerated trucks. Select one on the map to watch its temperature and door sensor.</p></div>
-      <div class="live-watch-control">
-        <button class="btn primary" id="live-watch" type="button" aria-describedby="live-watch-status">Start 10-minute watch</button>
-        <p id="live-watch-status">Free fleet updates every six seconds for ten minutes.</p>
-      </div>
+      <div><h1 id="live-title">Strawberry fleet</h1><p>50 virtual refrigerated trucks across the UK · Raspberry Pi carrier feed</p></div>
+      <span id="live-watch-status">Connecting to fleet…</span>
     </header>
-    <section id="fleet-map" aria-label="UK fleet map"></section>
-    <div class="live-grid">
+    <div class="desk-top-grid">
       <section class="live-request" aria-labelledby="live-request-heading">
-        <h2 id="live-request-heading">Fleet request</h2>
-        <p>Scan all 50 trucks for temperature, door position and location, or open truck 72’s recent history.</p>
-        <div class="row-actions live-actions"><button class="btn primary" id="live-scan" type="button">Request fleet readings</button><button class="btn" id="live-monitor" type="button">Review truck 72 pass</button></div>
-        <p id="live-state" role="status">Fleet updates use no Solana transactions. A 0.01 test-USDC pass adds truck 72’s last 40 seconds.</p>
-        <details id="live-wallets" hidden><summary>Devnet wallets</summary><dl><dt>Wholesaler pays from</dt><dd id="live-payer"></dd><dt>Strawberry carrier receives at</dt><dd id="live-recipient"></dd></dl><a id="live-receipt" hidden>View journey payment ↗</a></details>
+        <h2 id="live-request-heading">Fleet tracking</h2>
+        <div id="tracking-progress"></div>
+        <div class="row-actions live-actions"><button class="btn primary" id="live-scan" type="button">Refresh readings</button><button class="btn" id="live-monitor" type="button">Open truck 72 history</button></div>
+        <p id="live-state" role="status">Connecting to the carrier…</p>
+        <details id="live-wallets" hidden><summary>Journey pass wallets</summary><dl><dt>Wholesaler</dt><dd id="live-payer"></dd><dt>Carrier</dt><dd id="live-recipient"></dd></dl><a id="live-receipt" hidden>View journey payment ↗</a></details>
       </section>
-      <section class="live-readings" aria-labelledby="live-readings-heading">
-        <h2 id="live-readings-heading">Latest response</h2>
-        <div id="live-readings"><p>Readings appear when the Pi answers.</p></div>
-      </section>
+      <section id="fleet-reports" aria-label="Fleet report assistant"></section>
     </div>
-    <section id="fleet-memos" aria-label="Solana wallet messages"></section>
-    <section class="live-trace" aria-labelledby="live-trace-heading">
-      <div class="live-section-head"><h2 id="live-trace-heading">Request trace</h2><span id="live-request-id"></span></div>
-      <p id="trace-idle">Run a request to follow its payment, sensor calls and log entry.</p>
+    <section id="fleet-map" aria-label="UK fleet map"></section>
+    <div class="desk-activity-grid" id="fleet-activity">
+      <section class="live-readings" aria-labelledby="live-readings-heading"><h2 id="live-readings-heading">Latest readings</h2>
+        <div id="live-readings"><p>Waiting for the carrier’s first response…</p></div>
+      </section>
+      <section class="live-log" aria-labelledby="live-log-heading"><h2 id="live-log-heading">Collection log</h2><ul id="live-log"></ul></section>
+    </div>
+    <details class="live-trace" aria-labelledby="live-trace-heading">
+      <summary id="live-trace-heading">Inspect request trace</summary>
+      <div class="live-section-head"><span id="live-request-id"></span></div>
+      <p id="trace-idle">Waiting for the next collection.</p>
       <div id="trace-overview" hidden>
         <div class="trace-metrics">
           <div><span>Total time</span><strong id="trace-total">0.00 s</strong><small id="trace-time-note"></small></div>
@@ -62,114 +63,14 @@
         <p id="trace-transfer" hidden><span>Payment reference (SDP)</span> <code id="trace-provider-ref"></code> <a id="trace-receipt" target="_blank" rel="noopener noreferrer" hidden>View devnet transfer ↗</a></p>
       </div>
       <ol id="live-steps" aria-label="Request steps in chronological order"></ol>
-    </section>
-    <section class="live-log" aria-labelledby="live-log-heading" hidden><h2 id="live-log-heading">Request log</h2><ul id="live-log"></ul></section>
+    </details>
+    <section id="fleet-memos" aria-label="Solana wallet messages"></section>
   </section>
-  <section id="receiving-case" aria-labelledby="desk-title">
-    <header class="desk-heading">
-      <div><h2 id="desk-title">Receiving desk · journey replay</h2><p>New Covent Garden Market, London</p></div>
-      <div class="desk-datestamp"><time id="journey-clock" datetime="2026-12-05T12:00:00Z">5 Dec 2026 · 12:00 UTC</time><span>Journey replay · simulated shipments</span></div>
-    </header>
-    <div class="receiving-layout">
-      <section class="arrival-manifest" aria-labelledby="arrivals-heading">
-        <h2 id="arrivals-heading">Incoming strawberries</h2>
-        <p>Your wholesale team has one inspection bay and two strawberry loads due five minutes apart. This is your first delivery from Fenland.</p>
-        <div id="receiving-loads"></div>
-      </section>
-      <section class="bay-desk" aria-labelledby="bay-heading">
-        <div class="bay-heading-row"><h2 id="bay-heading">Monitor TRK-072</h2><a href="#agent-console">Agent activity ↓</a></div>
-        <p id="receiving-status" role="status" aria-live="polite">Loading arrival previews…</p>
-        <div id="receiving-actions"></div>
-      </section>
-    </div>
-    <div id="receiving-outcome" aria-live="polite"></div>
-    <div id="journey-verification" hidden></div>
-    <div id="receiving-evidence"></div>
-  </section>
-  <section class="agent-console" id="agent-console" aria-labelledby="console-title">
-    <div class="command-panel">
-      <div class="console-editor">
-        <div class="console-heading">
-          <span class="console-mark" aria-hidden="true">⌁</span><h2 id="console-title">Fleet agent</h2>
-          <span id="agent-state" class="agent-state">Ready</span>
-        </div>
-        <p class="console-intro">Ask about a shipment, monitor truck 72 until delivery, or prepare a carrier email.</p>
-        <form id="agent-form" class="agent-form">
-          <label class="sr-only" for="agent-command">Command for the fleet agent</label>
-          <input id="agent-command" name="command" autocomplete="off" maxlength="400" required placeholder="Ask the fleet agent…">
-          <button id="agent-submit" class="agent-submit" type="submit">Run <span aria-hidden="true">↗</span></button>
-        </form>
-        <div class="agent-shortcuts" aria-label="Suggested commands">
-          <button type="button" data-command="Check all trucks">Check all trucks</button>
-          <button type="button" data-command="Buy the selected truck’s report">Review report access</button>
-          <button type="button" data-command="Draft a carrier email">Draft carrier email</button>
-        </div>
-      </div>
-      <div class="console-diagram" role="group" aria-label="Agent tool activity">
-        <div class="diagram-heading"><h3>Tool activity</h3><span id="diagram-state">Awaiting command</span></div>
-        <div class="workflow-map" id="agent-workflow">
-          <svg aria-hidden="true" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <path data-edge="carrier" d="M15 50 H27 Q30 50 30 47 V27 Q30 24 33 24 H50"/>
-            <path data-edge="wallet" d="M15 50 H27 Q30 50 30 53 V73 Q30 76 33 76 H50"/>
-            <path data-edge="report" d="M50 24 H85"/>
-            <path data-edge="chain" d="M50 76 H85"/>
-            <g id="agent-routes"></g>
-          </svg>
-          <div class="flow-node origin" data-node="agent"><i aria-hidden="true">⌁</i><span>Agent</span></div>
-          <div class="flow-node carrier" data-node="carrier"><i aria-hidden="true">⇄</i><span>Carrier</span></div>
-          <div class="flow-node wallet" data-node="wallet"><i aria-hidden="true">▣</i><span>Wallet</span></div>
-          <div class="flow-node chain" data-node="chain"><i aria-hidden="true">≋</i><span>Solana</span></div>
-          <div class="flow-node report" data-node="report"><i aria-hidden="true">▤</i><span>Report</span></div>
-        </div>
-      </div>
-    </div>
-    <div id="agent-output" class="agent-output" hidden>
-      <p id="agent-request" class="agent-request"></p>
-      <div class="agent-response" id="agent-response" aria-live="polite"></div>
-      <section id="agent-transfer" aria-label="Verified wallet transfer" hidden>
-        <div class="wallet-flow"><div><span>Buyer wallet</span><strong id="buyer-debit"></strong></div><b aria-label="paid to">→</b><div><span>Carrier wallet</span><strong id="carrier-credit"></strong></div></div>
-        <div class="transfer-proof"><strong>Finalized on Solana</strong><span id="transfer-slot"></span><span id="transfer-fee"></span></div>
-      </section>
-      <details class="agent-trace" id="agent-trace" open>
-        <summary><strong>Run timeline</strong><span id="agent-timing">0 events</span></summary>
-        <ol id="agent-events" aria-label="Workflow events in chronological order"></ol>
-      </details>
-    </div>
-  </section>
-  <h2 id="fleet-overview" class="fleet-overview-title">Replay fleet overview</h2>
-  <section class="metrics" aria-label="Fleet summary">
-    <div class="metric"><span class="metric-icon fleet" aria-hidden="true">▤</span><div><span>Active shipments</span><strong id="count-all">–</strong></div></div>
-    <div class="metric"><span class="metric-icon warm" aria-hidden="true">↗</span><div><span>Temperature alerts</span><strong id="count-warm">–</strong></div></div>
-    <div class="metric"><span class="metric-icon stale" aria-hidden="true">◷</span><div><span>Stale feeds</span><strong id="count-stale">–</strong></div></div>
-  </section>
-  <div class="workspace">
-    <aside class="panel fleet-panel" aria-labelledby="fleet-title">
-      <div class="panel-heading"><h2 id="fleet-title">Shipments</h2><span class="small-tag" id="fleet-count"></span></div>
-      <div class="shipments" id="shipments"></div>
-      <p class="fleet-foot" id="snapshot"></p>
-    </aside>
-    <div class="detail" id="detail">
-      <section class="panel chart-card" aria-labelledby="trip-title">
-        <div class="trip-head"><div><p class="eyebrow" id="trip-id"></p><h2 id="trip-title"></h2><p class="route" id="route"></p></div><span id="trip-state"></span></div>
-        <div class="chart-top"><div><p class="field-label">Last temperature</p><strong id="temperature" class="temperature"></strong></div><div class="range"><span class="field-label">Target range</span><b id="range"></b></div></div>
-        <div class="plot"><canvas id="history" role="img" aria-label="Shipment temperature history"></canvas></div>
-        <div class="legend"><span><i class="line-key"></i>Return-air temperature</span><span><i class="range-key"></i>Target range</span><time id="reading-at"></time></div>
-      </section>
-      <section class="panel action-card" aria-labelledby="agent-title">
-        <div class="action-icon" aria-hidden="true">✦</div><div class="action-body"><h2 id="agent-title">Agent assessment</h2><p id="assessment"></p><div id="agent-actions" class="row-actions"></div></div>
-      </section>
-      <section class="panel access-card" aria-labelledby="access-title">
-        <div class="action-icon chain-icon" aria-hidden="true">⇄</div><div class="action-body"><h2 id="access-title">Trip access</h2><p id="access-status" aria-live="polite"></p><div id="access-actions" class="row-actions"></div></div>
-      </section>
-    </div>
-  </div>
 </main>
 <dialog id="receiving-review" aria-labelledby="review-heading">
   <h2 id="review-heading">Review report access</h2>
   <div id="review-details"></div>
   <div class="review-actions"><button type="button" id="review-cancel" class="btn">Cancel</button><button type="button" id="review-confirm" class="btn primary">Confirm</button></div>
 </dialog>
-<dialog id="dialog"><form method="dialog"><div class="dialog-top"><h2 id="dialog-title"></h2><button class="close" aria-label="Close dialog">×</button></div></form><div id="dialog-body"></div></dialog>
-<div class="sr-only" id="notice" aria-live="polite"></div>
 </body>
 </html>

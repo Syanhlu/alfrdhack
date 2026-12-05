@@ -1,5 +1,6 @@
 import { fleetRoutes } from './fleet-routes.mjs';
 import { startFleetWatch } from './fleet-watch.js';
+import { fleetCondition } from './fleet-condition.mjs';
 
 const fleetIds = fleetRoutes.map(route => route.id);
 const passId = 'PI-072';
@@ -114,12 +115,12 @@ function reviewPass(receipt) {
   el('review-heading').textContent = 'Review live truck 72 pass';
   const copy = el('review-details');
   copy.replaceChildren(text('strong','TRK-072 · Strawberry carrier on Raspberry Pi'),
-    text('p', purchased ? 'The buyer paid 0.01 test USDC for this pass. Due now: 0 test USDC.' : 'Due now: 0.01 test USDC on Solana devnet.'),
-    text('p','The Pi reconstructs the last 40 seconds of simulated temperature and door readings for truck 72. Request more updates using the same pass.'));
+    text('p', purchased ? 'The buyer paid 0.01 devnet USDC for this pass. Due now: 0 devnet USDC.' : 'Due now: 0.01 devnet USDC on Solana devnet.'),
+    text('p','Access truck 72’s last 40 seconds of temperature and door readings. Future requests use the same pass.'));
   for (const [description,address] of [['Wholesaler’s payer wallet',receipt.payer],['Pi carrier’s receiving wallet',receipt.recipient]]) {
     const field = text('p',address); field.className = 'wallet-address'; copy.append(text('strong',description),field);
   }
-  el('review-confirm').textContent = purchased ? 'Use existing pass' : 'Approve 0.01 test USDC';
+  el('review-confirm').textContent = purchased ? 'Use existing pass' : 'Approve 0.01 devnet USDC';
   el('review-confirm').onclick = () => dialog.close('approved');
   el('review-cancel').onclick = () => dialog.close('cancel');
   dialog.returnValue = '';
@@ -177,12 +178,42 @@ function fleetSweep(trace) {
   return {poll,signed,finish};
 }
 
+function mountTrackingProgress(root) {
+  const stages = ['Poll sensors','Verify signature','Write log'].map(label=>{
+    const box=text('div',''), title=text('span',label), value=text('strong','Waiting'), bar=text('progress','');
+    bar.setAttribute('aria-label',label); bar.max=1; bar.value=0; box.append(title,value,bar); root.append(box);
+    return {box,value,bar};
+  });
+  function mark(i,state,label,value) {
+    const stage=stages[i];
+    stage.box.dataset.state=state;stage.value.textContent=label;stage.bar.value=value;
+  }
+  return {
+    begin(count) {
+      stages[0].bar.max=count;
+      mark(0,'active','0 / '+count,0); mark(1,'queued','Waiting',0); mark(2,'queued','Waiting',0);
+    },
+    step(name) {
+      const bar=stages[0].bar;
+      if (name==='sensor-reply') mark(0,'active',(bar.value+1)+' / '+bar.max,bar.value+1);
+      else if (name==='sensors-read') {mark(0,'done',bar.max+' / '+bar.max,bar.max); mark(1,'active','Verifying',0);}
+      else if (name==='verified') {mark(1,'done','Verified',1); mark(2,'active','Writing',0);}
+    },
+    complete() {mark(2,'done','Saved',1);},
+    error() {
+      const i=stages.findIndex(s=>s.box.dataset.state==='active');
+      if (i>=0) mark(i,'error','Failed',stages[i].bar.value);
+    },
+  };
+}
+
 export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
   const scan = el('live-scan'), monitor = el('live-monitor'), state = el('live-state');
-  const watch = el('live-watch'), watchStatus = el('live-watch-status');
+  const watchStatus = el('live-watch-status');
+  const pipeline = mountTrackingProgress(el('tracking-progress'));
   const rows = el('live-steps');
   let running = false;
-  let consoleBusy = false, stopWatch, watchPoll, watchState;
+  let consoleBusy=false, manual=false, pageHidden=false, watchPoll;
   let checking = false, paid = false;
   try { checking = sessionStorage.getItem('cold-relay-pi-pass-pending') === '1'; } catch { /* Optional tab recovery. */ }
   const notify = (message, status='ready') => {
@@ -212,7 +243,7 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
       el('trace-amount').textContent = amount;
       el('trace-payment-state').textContent = note;
     };
-    payment('0 test USDC', view === 'fleet' ? 'Free fleet snapshot' : 'Checking buyer’s existing pass');
+    payment('0 devnet USDC', view === 'fleet' ? 'Free fleet snapshot' : 'Checking buyer’s existing pass');
     function update() {
       const now = performance.now();
       el('trace-total').textContent = ms(now-runStart);
@@ -276,26 +307,26 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
     trace.finish(check); trace.reference(receipt);
     if (receipt.status === 'locked' && checking) throw Error('Waiting for the original payment. Recheck its receipt.');
     if (receipt.status === 'pending') {setChecking(true); trace.payment('Unconfirmed','Checking the earlier payment');}
-    if (receipt.status === 'confirmed') trace.payment('0 test USDC','Existing pass · originally 0.01 test USDC');
+    if (receipt.status === 'confirmed') trace.payment('0 devnet USDC','Existing pass · originally 0.01 devnet USDC');
     if (receipt.status === 'locked' || (receipt.status === 'confirmed' && !paid && !checking)) {
       notify('Review the payer, carrier and amount before continuing.');
-      const review=trace.begin('approval','Buyer review',receipt.status==='locked'?'Approve a 0.01 test USDC payment.':'Approve access using the existing pass.');
+      const review=trace.begin('approval','Buyer review',receipt.status==='locked'?'Approve a 0.01 devnet USDC payment.':'Approve access using the existing pass.');
       const approved=await reviewPass(receipt); trace.approval(trace.finish(review));
       if (!approved) {
         review.desc.textContent='Review cancelled. No transfer submitted.';
-        trace.payment('0 test USDC','Cancelled before sending a payment');
+        trace.payment('0 devnet USDC','Cancelled before sending a payment');
         emit({node:'wallet',phase:'done',label:'Pass review cancelled',at:Date.now()}); return false;
       }
       if (receipt.status === 'locked') {
-        setChecking(true); notify('Submitting one 0.01 test-USDC payment…');
-        const send=trace.begin('payment','Buyer wallet → carrier wallet','Requesting 0.01 test USDC via SDP.',receipt.memo || '');
-        trace.payment('Unconfirmed','0.01 test USDC requested');
+        setChecking(true); notify('Submitting one 0.01 devnet USDC payment…');
+        const send=trace.begin('payment','Buyer wallet → carrier wallet','Requesting 0.01 devnet USDC via SDP.',receipt.memo || '');
+        trace.payment('Unconfirmed','0.01 devnet USDC requested');
         emit({node:'wallet',phase:'start',label:'Submitting the approved carrier payment',at:Date.now()});
         receipt = await buy(passId); trace.reference(receipt);
-        if (receipt.status === 'failed') trace.payment('0 test USDC','The attempted transfer failed');
+        if (receipt.status === 'failed') trace.payment('0 devnet USDC','The attempted transfer failed');
         if (receipt.status === 'confirmed') {
-          trace.payment(receipt.reused?'0 test USDC':'0.01 test USDC',receipt.reused?'Existing pass · originally 0.01 test USDC':'Paid to the strawberry carrier on devnet');
-          send.desc.textContent = receipt.reused ? 'Existing receipt returned. No new payment.' : '0.01 test USDC sent. Transfer receipt received.';
+          trace.payment(receipt.reused?'0 devnet USDC':'0.01 devnet USDC',receipt.reused?'Existing pass · originally 0.01 devnet USDC':'Paid to the strawberry carrier on devnet');
+          send.desc.textContent = receipt.reused ? 'Existing receipt returned. No new payment.' : '0.01 devnet USDC sent. Transfer receipt received.';
           trace.finish(send);
         }
       }
@@ -307,47 +338,57 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
     emit({node:'wallet',phase:'done',label:'Truck 72 pass available',explorerUrl:link.href,at:Date.now()});
     return true;
   }
+  function addLog(at, label, detail, requestId, tone) {
+    const log=el('live-log'), row=text('li','');
+    row.dataset.tone=tone;
+    const stamp=text('time',clock(at).slice(0,8)+' UTC'); stamp.dateTime=at;
+    row.append(stamp,text('strong',label),text('span',detail));
+    if(requestId) row.append(text('small',requestId));
+    log.prepend(row); while(log.children.length>12) log.lastElementChild.remove();
+    log.parentElement.hidden=false;
+  }
   function renderResult(result) {
-    const group = el('live-readings');
-    let list=group;
-    if (result.readings.length>1) {
-      const readings=result.readings;
-      const out=readings.filter(reading=>reading.temp>6 || reading.temp<0).length;
-      list=group.querySelector('.live-reading-list');
-      if (!list) {
-        const summary=text('p',''); summary.className='live-result-summary';
-        summary.append(text('strong',readings.length+' trucks verified'),text('span',''));
-        list=text('div',''); list.className='live-reading-list'; list.tabIndex=0;
-        list.setAttribute('role','region'); list.setAttribute('aria-label','All verified truck readings');
-        group.replaceChildren(summary,list);
-      }
-      group.querySelector('.live-result-summary span').textContent=out+' outside the 0–6°C demo range';
-    } else group.replaceChildren();
-    const existing = new Map(Array.from(list.children, row => [row.dataset.trip,row]));
-    for (const reading of result.readings) {
-      let row = existing.get(reading.tripId);
-      if (!row) {
+    const group=el('live-readings');
+    let list=group.querySelector('.live-reading-list');
+    if (!list) {
+      const summary=text('p',''); summary.className='live-result-summary';
+      summary.append(text('strong',''),text('span',''));
+      list=text('div',''); list.className='live-reading-list'; list.tabIndex=0;
+      list.setAttribute('role','region'); list.setAttribute('aria-label','Latest verified truck readings');
+      group.replaceChildren(summary,list);
+    }
+    const existing=new Map(Array.from(list.children,row=>[row.dataset.trip,row]));
+    for(const reading of result.readings) {
+      let row=existing.get(reading.tripId);
+      if(!row) {
         row=text('div',''); row.className='live-reading'; row.dataset.trip=reading.tripId;
-        const link=text('a',reading.tripId); link.href='#fleet-map';
+        const link=text('a',reading.tripId);link.href='#fleet-map';
         link.setAttribute('aria-label','Show '+reading.tripId+' on the fleet map');
         link.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('fleet-select',{detail:reading.tripId})));
-        row.append(link,text('strong',''),text('small','')); list.append(row);
+        const badge=text('span','');badge.className='reading-condition';
+        row.append(link,text('strong',''),badge,text('small',''));list.append(row);
       }
+      const condition=fleetCondition(reading);
+      row.dataset.tone=condition.level;
+      row.querySelector('.reading-condition').textContent=condition.label;
       row.querySelector('strong').textContent=reading.temp.toFixed(1)+'°C';
-      row.querySelector('small').textContent='Door '+reading.door+' · '+clock(reading.at)+' UTC';
+      row.querySelector('small').textContent='Door '+reading.door+' · '+clock(reading.at).slice(0,8)+' UTC';
     }
+    const count=list.children.length, red=list.querySelectorAll('[data-tone=red]').length, yellow=list.querySelectorAll('[data-tone=yellow]').length;
+    group.querySelector('.live-result-summary strong').textContent=count+' '+(count===1?'truck':'trucks')+' verified';
+    group.querySelector('.live-result-summary span').textContent=red+' out of range · '+yellow+' door open';
     window.dispatchEvent(new CustomEvent('fleet-readings',{detail:result.readings}));
     if (result.history?.length) {
-      const details = text('details',''); details.className = 'live-history';
-      details.append(text('summary','Last 40 seconds · '+result.history.length+' reconstructed readings'));
-      const list = text('ul','');
-      for (const reading of result.history) list.append(text('li',clock(reading.at)+' UTC · '+reading.temp.toFixed(1)+'°C · door '+reading.door));
-      details.append(list); group.append(details);
+      el('live-history-response')?.remove();
+      const details=text('details',''); details.className='live-history';details.id='live-history-response';details.open=true;
+      details.append(text('summary','TRK-072 · 40-second report · '+result.history.length+' readings'));
+      const history=text('ul','');
+      for(const reading of result.history)history.append(text('li',clock(reading.at).slice(0,8)+' UTC · '+reading.temp.toFixed(1)+'°C · door '+reading.door));
+      details.append(history);group.after(details);
     }
-    const log = el('live-log'), row = text('li','');
-    row.append(text('strong',clock(result.loggedAt)+' UTC · '),text('span',result.summary || result.readings.length+' verified readings logged.'),' ',text('small',result.requestId));
-    log.prepend(row); while(log.children.length>10) log.lastElementChild.remove();
-    log.parentElement.hidden=false;
+    const duration=Number.isFinite(result.gatewayDurationMs)?' · '+ms(result.gatewayDurationMs):'';
+    addLog(result.loggedAt, result.history?'Journey report verified':'Fleet scan verified',
+      result.readings.length+' signed readings'+(result.history?'':' · '+red+' out of range · '+yellow+' door open')+duration,result.requestId,'green');
   }
   async function runOnce(view, emit, command, automatic=false) {
     if (running) return {message:'A fleet request is already running.',liveFleet:true};
@@ -356,17 +397,19 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
     let waiting, sent, gateway, failure, sweep;
     const sensorRows=new Map();
     const progress=text('p','Awaiting this request’s signed readings…');
-    const keepReadings = automatic && el('live-readings').querySelector('.live-reading-list');
+    const keepReadings = el('live-readings').querySelector('.live-reading-list');
     if (!keepReadings) el('live-readings').replaceChildren(progress);
     try {
       if (view === 'journey' && !await pass(emit,trace)) {
-        el('live-readings').replaceChildren(text('p','The sensor request was cancelled.'));
+        if (!keepReadings) el('live-readings').replaceChildren(text('p','The sensor request was cancelled.'));
         notify('Review cancelled. No payment submitted.'); return {message:state.textContent,liveFleet:true};
       }
       if (!automatic) notify('Sending your request to the fleet agent…');
       emit({node:'agent',phase:'start',label:'Requesting live strawberry readings',at:Date.now()});
       waiting=trace.begin('gateway','Browser → fleet agent',view==='journey'?'Request history and check the journey pass on devnet.':'Request the free fleet snapshot.',JSON.stringify({view}));
+      pipeline.begin(view==='fleet'?fleetIds.length:1);
       const result=await streamFleet(view,frame=>{
+        pipeline.step(frame.step);
         const [label,node]=stageInfo[frame.step];
         const title=label+(frame.tripId?' · '+frame.tripId:'');
         if (frame.step==='received' && sent && Number.isFinite(frame.transitMs)) {
@@ -409,7 +452,7 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
         if (!automatic) notify(title+'.');
         emit({node,phase:'done',label:title,detail:frame.detail,at:Date.parse(frame.at)});
         if(frame.step==='sensor-request') {
-          waiting=trace.begin('sensor-reply','Awaiting sensor reply · '+frame.tripId,'Simulated device call in progress.', '',{tripId:frame.tripId});
+          waiting=trace.begin('sensor-reply','Awaiting sensor reply · '+frame.tripId,'Waiting for the sensor.', '',{tripId:frame.tripId});
         }
       });
       gateway=result.gatewayDurationMs;
@@ -421,58 +464,51 @@ export function mountLiveFleet({submit,readReceipt,buy,receiptUrl}) {
           row.msg.textContent=JSON.stringify(reading); row.msg.hidden=false;
         }
       }
+      pipeline.complete();
       renderResult(result);
-      notify('Loop complete. '+result.readings.length+' signed '+(result.readings.length===1?'reading':'readings')+' verified and logged on the Pi.');
+      notify(result.readings.length+' signed '+(result.readings.length===1?'reading':'readings')+' verified and logged on the Pi.');
       return {message:state.textContent,liveFleet:true,loggedAt:result.loggedAt};
     } catch(e) {
       failure=e?.message || 'The fleet request could not be completed.';
+      pipeline.error();
+      addLog(new Date().toISOString(),'Request failed',failure,null,'red');
       if (!keepReadings) el('live-readings').replaceChildren(text('p','No verified readings from this request.'));
       notify(failure,'error'); emit({node:'agent',phase:'error',label:'Fleet request stopped',detail:failure,at:Date.now()});
       return {message:state.textContent,liveFleet:true};
     } finally {trace.stop(failure,gateway); running=false; refreshLabel();}
   }
   function refreshControls() {
-    scan.disabled=monitor.disabled=consoleBusy;
-    watch.disabled=watchState?.status!=='watching' && (consoleBusy || Boolean(watchPoll) || running);
+    scan.disabled=monitor.disabled=consoleBusy||manual;
   }
-  function showWatch(session) {
-    watchState=session;
-    const seconds=Math.floor(session.elapsedMs/1000);
-    const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
-    const active=session.status==='watching';
-    watch.textContent=active?'Stop watch':'Start 10-minute watch';
-    watchStatus.dataset.state=session.status;
+  const watch=startFleetWatch(async()=>{
+    watchPoll=runOnce('fleet',()=>{},'Automatic fleet refresh',true);
+    try {
+      const result=await watchPoll;
+      if (!result.loggedAt) throw Error(result.message);
+      return result.loggedAt;
+    } finally {watchPoll=undefined;}
+  },session=>{
+    watchStatus.dataset.state=session.error?'error':session.active?'live':'waiting';
     watchStatus.dataset.updates=String(session.updates);
-    const parts=[
-      active?'Watching':session.status==='complete'?'Watch complete':'Watch stopped',
-      elapsed+' / 10:00',session.updates+' verified '+(session.updates===1?'update':'updates')
-    ];
-    if (session.lastAt) parts.push('Last '+clock(session.lastAt).slice(0,8)+' UTC');
-    if (session.error) parts.push(session.error+(active?' Retrying.':''));
-    if (!active && session.polling) parts.push('Finishing current scan');
-    watchStatus.textContent=parts.join(' · ');
-    refreshControls();
+    const status=session.error?'Retrying connection':session.active?'Live tracking':manual?'Manual request':'Tracking on hold';
+    watchStatus.textContent=status+(session.lastAt?' · Last scan '+clock(session.lastAt).slice(0,8)+' UTC':'');
+  });
+  function syncWatch(waitForNext=false) {
+    watch.setActive(!pageHidden && !document.hidden && !manual,waitForNext);
   }
-  watch.onclick=()=>{
-    if (watchState?.status==='watching') return stopWatch();
-    if (consoleBusy || running || watchPoll) return;
-    stopWatch=startFleetWatch(async()=>{
-      watchPoll=runOnce('fleet',()=>{},'Scheduled free fleet scan',true);
-      try {
-        const result=await watchPoll;
-        if (!result.loggedAt) throw Error(result.message);
-        return result.loggedAt;
-      } finally {watchPoll=undefined;}
-    },showWatch);
-  };
-  async function run(view, emit, command) {
-    stopWatch?.();
-    if (watchPoll) await watchPoll;
-    return runOnce(view,emit,command);
+  async function run(view, emit=()=>{}, command) {
+    if(manual) return {message:'A request is already running.',liveFleet:true};
+    manual=true;refreshControls();syncWatch();
+    try {
+      if(watchPoll) await watchPoll;
+      return await runOnce(view,emit,command);
+    } finally {manual=false;refreshControls();syncWatch(true);}
   }
-  window.addEventListener('pagehide',()=>stopWatch?.());
-  scan.onclick = () => submit('Request fleet readings'); monitor.onclick = () => submit('Open live truck 72 pass');
-  refreshLabel();
+  document.addEventListener('visibilitychange',()=>syncWatch());
+  window.addEventListener('pagehide',()=>{pageHidden=true;syncWatch();});
+  window.addEventListener('pageshow',()=>{pageHidden=false;syncWatch();});
+  scan.onclick=()=>submit('Request fleet readings');monitor.onclick=()=>submit('Open live truck 72 pass');
+  refreshLabel();syncWatch();
   fetch('/api/live-fleet',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async r=>{if(r.ok) wallets(await r.json());}).catch(()=>{});
-  return {run,setBusy(value) { consoleBusy=value; refreshControls(); }};
+  return {run,setBusy(value) {consoleBusy=value;refreshControls();}};
 }

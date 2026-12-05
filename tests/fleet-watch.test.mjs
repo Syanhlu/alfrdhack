@@ -2,53 +2,43 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startFleetWatch } from '../public/fleet-watch.js';
 
-test('starts immediately, polls every six seconds and stops after ten minutes', async t => {
-  t.mock.timers.enable({apis:['setInterval','Date'],now:0});
-  const starts=[];
-  let latest;
-  startFleetWatch(async () => { starts.push(Date.now()); return new Date().toISOString(); }, state => latest=state);
-  for (let i=0; i<100; i++) {
-    await Promise.resolve();
-    t.mock.timers.tick(6000);
-  }
-  assert.equal(latest.status,'complete');
-  assert.equal(latest.updates,100);
-  assert.equal(latest.elapsedMs,600000);
-  assert.equal(starts.at(0),0);
-  assert.equal(starts.at(-1),594000);
-  t.mock.timers.tick(900000);
-  assert.equal(starts.length,100);
-});
-
-test('slow requests cannot overlap and stopping lets an already sent update finish exactly once', async t => {
-  t.mock.timers.enable({apis:['setInterval','Date'],now:0});
-  let finish, latest, started=0;
-  const stop=startFleetWatch(()=>{ started++; return new Promise(resolve=>finish=resolve); },state=>latest=state);
-  t.mock.timers.tick(19000);
-  assert.equal(started,1);
-  stop(); stop();
-  assert.equal(latest.status,'stopped');
-  assert.equal(latest.polling,true);
-  finish('last signed sample'); await Promise.resolve();
-  t.mock.timers.tick(600000);
-  assert.equal(started,1);
-  assert.equal(latest.polling,false);
-  assert.equal(latest.updates,1);
-  assert.equal(latest.elapsedMs,19000);
-  assert.equal(latest.lastAt,'last signed sample');
-});
-
-test('failed scans preserve the verified count and last timestamp and can recover', async t=>{
-  t.mock.timers.enable({apis:['setInterval','Date'],now:0});
-  let attempts=0, latest;
-  const stop=startFleetWatch(async()=>{
-    if (++attempts===2) throw Error('Pi unreachable');
-    return 'sample '+attempts;
-  },state=>latest=state);
+test('foreground tracking runs every six seconds, including after ten minutes', async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+  let current, calls=0;
+  const watch=startFleetWatch(async()=>++calls,s=>current=s);
+  watch.setActive(true); t.mock.timers.tick(0);
+  for(let i=0;i<102;i++){await Promise.resolve(); t.mock.timers.tick(6000);}
   await Promise.resolve();
-  t.mock.timers.tick(6000); await Promise.resolve();
-  assert.equal(latest.error,'Pi unreachable'); assert.equal(latest.updates,1); assert.equal(latest.lastAt,'sample 1');
-  t.mock.timers.tick(6000); await Promise.resolve();
-  assert.equal(latest.error,''); assert.equal(latest.updates,2); assert.equal(latest.lastAt,'sample 3');
-  stop();
+  assert.equal(calls,103); assert.equal(current.updates,103);
+  watch.setActive(false); t.mock.timers.tick(600000); assert.equal(calls,103);
+  watch.setActive(true); t.mock.timers.tick(0); assert.equal(calls,104);
+  watch.setActive(false);
+});
+
+test('hidden and restored tabs coalesce a pending request and retry only after it finishes',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+  let current,calls=0,finish;
+  const watch=startFleetWatch(()=>{calls++;return new Promise(resolve=>finish=resolve);},s=>current=s);
+  watch.setActive(true); t.mock.timers.tick(0);
+  watch.setActive(false); watch.setActive(true); t.mock.timers.tick(20000);
+  assert.equal(calls,1);
+  finish('sample'); await Promise.resolve(); assert.equal(current.updates,1);
+  t.mock.timers.tick(0); assert.equal(calls,2);
+  watch.setActive(false); finish('last');await Promise.resolve();t.mock.timers.tick(50000);
+  assert.equal(current.active,false);assert.equal(current.lastAt,'last');assert.equal(calls,2);
+});
+
+test('a transient failure keeps the previous verified timestamp and recovers on the next pull',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+  let attempts=0,current;
+  const watch=startFleetWatch(async()=>{
+    if(++attempts===2)throw Error('Pi unreachable');return 'sample '+attempts;
+  },s=>current=s);
+  watch.setActive(true);t.mock.timers.tick(0);await Promise.resolve();
+  t.mock.timers.tick(6000);await Promise.resolve();
+  assert.equal(current.error,'Pi unreachable');assert.equal(current.lastAt,'sample 1');assert.equal(current.updates,1);
+  t.mock.timers.tick(6000);await Promise.resolve();
+  assert.equal(current.error,'');assert.equal(current.lastAt,'sample 3');
+  watch.setActive(false);watch.setActive(true,true);t.mock.timers.tick(5999);assert.equal(attempts,3);
+  t.mock.timers.tick(1);assert.equal(attempts,4);watch.setActive(false);
 });

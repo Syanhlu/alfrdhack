@@ -3,6 +3,7 @@ import { createHash, createPrivateKey, createPublicKey, randomInt, sign, timingS
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { maxRequestAgeMs, sensorIdFor, sensorMessageFor, validRequest, validWalletAddress, verifyCarrierResponse } from './protocol.mjs';
+import { openFleetHistory } from './history.mjs';
 import { openAgentLog } from './log.mjs';
 import { readSensor } from './sensor.mjs';
 import { memoSigner } from './memo-chain.mjs';
@@ -15,7 +16,7 @@ const reply = (res, status, data) => {
   res.end(JSON.stringify(data));
 };
 
-export function createCarrierServer({ token, signingKey, settlementWallet, stateDir, memoKeys, sensor = readSensor, clock = Date.now, waitForSensor = tripId => sleep(tripId === 'TRK-071' ? randomInt(350, 651) : randomInt(550, 901)) }) {
+export function createCarrierServer({ token, signingKey, settlementWallet, stateDir, memoKeys, history, sensor = readSensor, clock = Date.now, waitForSensor = tripId => sleep(tripId === 'TRK-071' ? randomInt(350, 651) : randomInt(550, 901)) }) {
   if (typeof token !== 'string' || token.length < 32) throw Error('STRAWBERRY_TOKEN must contain at least 32 characters');
   if (!validWalletAddress(settlementWallet)) throw Error('Expected a Solana PI_CARRIER_WALLET');
   const log = openAgentLog(stateDir, clock);
@@ -78,6 +79,12 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
       return verifyCarrierResponse(envelope,request,publicKey,clock()).readings;
     }});
   return createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
+    if (req.url === '/v1/fleet/history' && req.method === 'GET') {
+      if (!timingSafeEqual(bearer,digest(req.headers.authorization || ''))) return reply(res,401,{message:'Unauthorised.'});
+      if (!history) return reply(res,503,{message:'Fleet history unavailable.'});
+      const payload=history.read();
+      return reply(res,200,{payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')});
+    }
     if (req.url === '/health' && req.method === 'GET') return reply(res, 200, { service: 'strawberry-pi', status: 'ok' });
     const stream = req.url === '/v1/fleet/read-stream';
     const memoRoute = req.url === '/v1/fleet/memos';
@@ -156,7 +163,7 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.STRAWBERRY_PORT || 18765);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid STRAWBERRY_PORT');
-  const server = createCarrierServer({ token: process.env.STRAWBERRY_TOKEN, signingKey: process.env.STRAWBERRY_SIGNING_KEY,
+  const server = createCarrierServer({ history: openFleetHistory(), token: process.env.STRAWBERRY_TOKEN, signingKey: process.env.STRAWBERRY_SIGNING_KEY,
     settlementWallet: process.env.PI_CARRIER_WALLET, stateDir: process.env.STATE_DIRECTORY || '/var/lib/cold-relay-strawberry',
     memoKeys:process.env.MEMO_AGENT_SIGNING_KEY && process.env.MEMO_CARRIER_SIGNING_KEY ?
       {agent:process.env.MEMO_AGENT_SIGNING_KEY,carrier:process.env.MEMO_CARRIER_SIGNING_KEY} : undefined });

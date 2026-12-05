@@ -1,12 +1,12 @@
 import { fleetRoutes, positionAt } from './fleet-routes.mjs';
+import { fleetCondition } from './fleet-condition.mjs';
 
 const root = document.querySelector('#fleet-map');
 if (root) mountMap(root);
 
 function mountMap(root) {
   root.innerHTML = `
-    <div class="fm-heading"><div><h2>UK fleet map</h2><p>${fleetRoutes.length} trucks · Simulated routes at accelerated speed</p></div>
-      <button id="fleet-map-motion" class="fm-button" type="button"></button></div>
+    <div class="fm-heading"><h2>UK fleet map</h2><p>${fleetRoutes.length} trucks · <span class="fm-latest">Awaiting readings</span></p></div>
     <div class="fm-layout">
       <div class="fm-chart">
         <svg class="fm-surface" viewBox="90 0 480 440" aria-hidden="true">
@@ -16,7 +16,12 @@ function mountMap(root) {
           <g class="fm-markers"></g>
         </svg>
         <div class="fm-north" aria-hidden="true"><b>↑</b>N</div>
-        <div class="fm-legend"><span><i></i>Fleet</span><span><i></i>Selected truck</span></div>
+        <div class="fm-legend" aria-label="Map legend">
+          <span data-condition="green"><i></i>In range</span>
+          <span data-condition="yellow"><i></i>Door open</span>
+          <span data-condition="red"><i></i>Out of range</span>
+          <span data-condition="unknown"><i></i>Awaiting reading</span>
+        </div>
       </div>
       <div class="fm-panel">
         <label class="fm-caption" for="fleet-map-select">Selected truck</label>
@@ -28,7 +33,7 @@ function mountMap(root) {
         <div class="fm-progress"><div><span>Journey progress</span><output></output></div>
           <progress max="100" aria-label="Selected truck journey progress"></progress></div>
         <button id="fleet-map-zoom" class="fm-route-button" type="button" aria-pressed="false">Zoom to route</button>
-        <div id="fleet-map-sensor"><span class="fm-caption">Latest signed reading</span><p></p><small></small>
+        <div id="fleet-map-sensor"><div class="fm-reading-head"><span class="fm-caption">Latest signed reading</span><span class="fm-state" data-condition="unknown">Awaiting reading</span></div><p></p><small></small>
           <figure class="fm-trend" hidden><figcaption></figcaption>
             <svg viewBox="0 0 280 52" preserveAspectRatio="none" aria-hidden="true"></svg>
             <div class="fm-trend-times"><time></time><time></time></div><small class="fm-trend-doors"></small>
@@ -40,7 +45,6 @@ function mountMap(root) {
   const $ = selector => root.querySelector(selector);
   const svg = $('.fm-surface');
   const select = $('#fleet-map-select');
-  const motion = $('#fleet-map-motion');
   const zoom = $('#fleet-map-zoom');
   const namespace = 'http://www.w3.org/2000/svg';
   function addShape(parent, name, attrs, label) {
@@ -74,31 +78,34 @@ function mountMap(root) {
   }
   const corridors = $('.fm-corridors');
   const markerLayer = $('.fm-markers');
+  const symbols = {unknown:'M-2.9,-2.9 h5.8 v5.8 h-5.8 Z', green:'M-3.8,0 a3.8,3.8 0 1 0 7.6,0 a3.8,3.8 0 1 0 -7.6,0', yellow:'M0,-5 L5,0 0,5 -5,0 Z', red:'M0,-5 L5,4 -5,4 Z'};
   const trucks = fleetRoutes.map(route => {
     const path = route.path.map(([lon,lat]) => point(lon,lat).join(',')).join(' ');
     addShape(corridors, 'polyline', {points:path});
-    const marker = addShape(markerLayer, 'g', {'data-truck':route.id});
-    addShape(marker, 'title', {}, route.id);
+    const marker = addShape(markerLayer, 'g', {'data-truck':route.id,'data-condition':'unknown'});
+    const title = addShape(marker, 'title', {}, route.id+' · Awaiting reading');
     addShape(marker, 'circle', {class:'fm-hit',r:8});
     addShape(marker, 'circle', {class:'fm-ring',r:6.7});
-    addShape(marker, 'circle', {class:'fm-dot',r:3.8});
-    select.add(new Option(route.id,route.id));
-    return {route,path,marker};
+    const dot = addShape(marker, 'path', {class:'fm-dot',d:symbols.unknown});
+    const option = new Option(title.textContent,route.id);
+    select.add(option);
+    return {route,path,marker,dot,title,option,history:[]};
   });
 
   let selected = trucks.find(t => t.route.id === 'TRK-072') ?? trucks[0];
   let zoomed = false;
   const prefersStill = matchMedia('(prefers-reduced-motion: reduce)');
-  let pausedAt = prefersStill.matches ? Date.now() : null;
   let visible = true;
   let timer;
   let viewScale = 1;
-  const samples = new Map(fleetRoutes.map(route => [route.id, []]));
+  const byId = new Map(trucks.map(truck => [truck.route.id,truck]));
+  let latestAt = 0;
   const progress = $('.fm-progress progress');
   const percent = $('.fm-progress output');
   const origin = $('.fm-origin');
   const destination = $('.fm-destination');
   const sensor = $('#fleet-map-sensor p');
+  const state = $('.fm-state');
   const sampleStamp = $('#fleet-map-sensor small');
   const trend = $('.fm-trend');
   const plot = $('.fm-trend svg');
@@ -108,11 +115,14 @@ function mountMap(root) {
   const fmt = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'});
 
   function renderSample() {
-    const history = samples.get(selected.route.id);
+    const history = selected.history;
     const sample = history.at(-1);
+    const condition = fleetCondition(sample);
+    state.dataset.condition = condition.level;
+    state.textContent = condition.label;
     trend.hidden = history.length < 2;
     if (!sample) {
-      sensor.textContent = 'Request fleet readings to see the latest sample.';
+      sensor.textContent = 'Waiting for this truck’s first sensor reply.';
       sampleStamp.textContent = '';
       return;
     }
@@ -137,16 +147,16 @@ function mountMap(root) {
     }).join(' ');
     addShape(plot, 'path', {class:'fm-trend-line',d:line});
     for (const [i, [cx,cy]] of points.entries()) {
-      addShape(plot, 'circle', {cx,cy,r:history[i].door === 'open' ? 2.8 : 1.8, class:history[i].door});
+      addShape(plot, 'circle', {cx,cy,r:history[i].door === 'open' ? 2.8 : 1.8, 'data-condition':fleetCondition(history[i]).level});
     }
     from.dateTime = first.at; from.textContent = fmt.format(start);
     to.dateTime = sample.at; to.textContent = fmt.format(end) + ' UTC';
     caption.textContent = first.temp.toFixed(1) + ' → ' + sample.temp.toFixed(1) + ' °C · ' + history.length + ' readings';
     const open = history.filter(s => s.door === 'open').length;
-    doors.textContent = 'Dashed line marks 6 °C. ' + (open ? 'Door open on ' + open + ' of ' + history.length + ' readings (orange).' : 'Door closed at every reading.');
+    doors.textContent = 'Dashed line marks 6 °C. ' + (open ? 'Door open on ' + open + ' of ' + history.length + ' readings.' : 'Door closed at every reading.');
   }
   function draw() {
-    const time = pausedAt ?? Date.now();
+    const time = Date.now();
     for (const truck of trucks) {
       const pos = positionAt(truck.route, time);
       const [x, y] = point(pos.lon,pos.lat);
@@ -179,7 +189,7 @@ function mountMap(root) {
     draw();
   }
   function choose(id) {
-    const truck = trucks.find(t => t.route.id === id);
+    const truck = byId.get(id);
     if (!truck) return;
     selected.marker.classList.remove('is-selected');
     selected = truck;
@@ -192,11 +202,9 @@ function mountMap(root) {
   }
   function playback() {
     clearInterval(timer);
-    motion.textContent = pausedAt === null ? 'Pause motion' : 'Resume motion';
-    motion.dataset.paused = String(pausedAt !== null);
     if (visible && !document.hidden) {
       draw();
-      if (pausedAt === null) timer = setInterval(draw, 150);
+      timer = setInterval(draw, prefersStill.matches ? 6000 : 150);
     }
   }
   select.addEventListener('change', () => choose(select.value));
@@ -210,21 +218,29 @@ function mountMap(root) {
     zoom.setAttribute('aria-pressed',String(zoomed));
     fitMap();
   });
-  motion.addEventListener('click', () => { pausedAt = pausedAt === null ? Date.now() : null; playback(); });
-  prefersStill.addEventListener('change', e => {
-    if (e.matches && pausedAt === null) { pausedAt = Date.now(); playback(); }
-  });
+  prefersStill.addEventListener('change', playback);
   document.addEventListener('visibilitychange', playback);
   new ResizeObserver(fitMap).observe(svg);
   new IntersectionObserver(([entry]) => {visible = entry.isIntersecting; playback();}).observe(root);
   window.addEventListener('fleet-readings', e => {
+    if (!Array.isArray(e.detail)) return;
     for (const sample of e.detail) {
-      const history = samples.get(sample.tripId), at = Date.parse(sample.at);
-      if (!history || !Number.isFinite(sample.temp) || !['open','closed'].includes(sample.door) || !Number.isFinite(at)) continue;
+      const truck = byId.get(sample?.tripId);
+      if (!truck) continue;
+      const {history,marker,title,dot,option} = truck, at = Date.parse(sample.at);
+      const condition = fleetCondition(sample);
+      if (!Number.isFinite(at) || condition.level==='unknown') continue;
       if (history.length && at <= Date.parse(history.at(-1).at)) continue;
       history.push(sample);
       while (at - Date.parse(history[0].at) > 600_000) history.shift();
+      if (marker.dataset.condition !== condition.level) {
+        marker.dataset.condition = condition.level;
+        dot.setAttribute('d',symbols[condition.level]);
+        title.textContent = option.text = truck.route.id+' · '+condition.label;
+      }
+      latestAt = Math.max(at,latestAt);
     }
+    if (latestAt) $('.fm-latest').textContent = 'Updated '+fmt.format(latestAt)+' UTC';
     renderSample();
   });
   window.addEventListener('fleet-select', e => choose(e.detail));

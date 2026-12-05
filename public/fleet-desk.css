@@ -1,0 +1,15 @@
+.live-heading {align-items:center;}
+.live-heading h1 {font-size:clamp(35px,4.3vw,54px);}
+.desk-top-grid,.desk-activity-grid {display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.12fr);gap:20px;}
+.desk-top-grid {align-items:start;margin-bottom:22px;}
+.desk-top-grid .live-request {border:1px solid #b8cbbb;border-top:3px solid #316b47;border-radius:8px;background:#eff4ea;padding:18px 20px;min-width:0;}
+.desk-activity-grid {margin:20px 0 12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;}
+.desk-activity-grid>section {margin:0;border-top:2px solid #586c59;padding:13px 0;min-width:0;}
+#live-log:empty::after {content:'Waiting for the first completed scan…';font-size:.85rem;color:#506254;}
+#live-log {max-height:21rem;overflow:auto;}
+.live-trace {border-block:1px solid var(--desk-rule);padding:10px 0;margin:0 0 12px;}
+.live-trace>summary {cursor:pointer;font-size:.93rem;font-weight:650;color:#355941;}
+@media (max-width:780px) {
+  .desk-top-grid,.desk-activity-grid {grid-template-columns:minmax(0,1fr);gap:13px;}
+  .desk-top-grid .live-request {padding:14px;}
+}

@@ -1,0 +1,39 @@
+#fleet-reports { min-width:0; padding:20px; border:1px solid #cad5cb; border-radius:12px; background:#fff; color:#203b2b; }
+.fr-heading { display:flex; justify-content:space-between; align-items:start; gap:12px; }
+#fleet-reports h2,#fleet-reports h3,#fleet-reports p { margin:0; }
+#fleet-reports .fr-heading h2 { font-size:1.25rem; font-weight:700; letter-spacing:-.035em; }
+.fr-heading p,.fr-range,.fr-question,.fr-truck p { color:#52675a; font-size:.78rem; line-height:1.45; }
+#report-state { display:inline-flex; align-items:center; gap:5px; border:1px solid #d3e1d8; background:#eaf6ed; color:#21603c; border-radius:99px; padding:3px 8px; font-size:.72rem; font-weight:650; }
+#report-state::before { content:""; border-radius:50%; width:6px; height:6px; background:currentColor; }
+#report-state[data-state=working] { background:#fff3d5; color:#80510e; border-color:#edcf8b; }
+#report-state[data-state=failed] { background:#ffebe7; color:#983e31; border-color:#f1c2b6; }
+#report-form { margin-top:15px; }
+#report-form label { display:block; margin-bottom:5px; font-size:.8rem; font-weight:600; }
+#report-question { display:block; width:100%; min-height:73px; padding:9px 11px; resize:vertical; font:inherit; font-size:.9rem; line-height:1.45; color:#203b2b; border:1px solid #9aad9e; border-radius:6px; background:#fafcf7; }
+.fr-commands { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-top:8px; }
+#report-run { min-height:35px; padding:5px 10px; background:#244d38; color:white; border-color:#244d38; }
+.fr-commands [data-report-example] { background:transparent; color:#335b45; border:1px solid #c9d7ce; border-radius:5px; font:inherit; font-size:.76rem; padding:6px 8px; cursor:pointer; }
+.fr-commands button:disabled { opacity:.65; cursor:wait; }
+#report-progress:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; list-style:none; margin:13px 0 0; padding:0; }
+#report-progress li { display:flex; align-items:center; gap:5px; color:#65736b; font-size:.73rem; }
+#report-progress li::before { content:""; width:7px; height:7px; border:1px solid #adbaae; border-radius:50%; }
+#report-progress li[data-state=working] { font-weight:650; color:#80510e; }
+#report-progress li[data-state=working]::before { background:#e9ae37; border-color:#b98120; }
+#report-progress li[data-state=done]::before { background:#2c7b4d; border-color:#2c7b4d; }
+#report-progress li[data-state=failed]::before { background:#bf513c; border-color:#bf513c; }
+#report-feedback:not(:empty) { margin-top:8px; color:#913d2d; font-size:.85rem; }
+#report-result { margin-top:14px; padding:12px 14px; border-left:3px solid var(--fr-tone); background:#f5f8f2; }
+#fleet-reports [data-level=red] { --fr-tone:#b24937; }
+#fleet-reports [data-level=amber] { --fr-tone:#966b1b; }
+#fleet-reports [data-level=green] { --fr-tone:#37784d; }
+.fr-scope { color:var(--fr-tone); font:650 .73rem/1.4 ui-monospace,monospace; }
+#fleet-reports #report-result h3 { margin:3px 0; font-size:1.09rem; }
+.fr-action { font-size:.88rem; line-height:1.45; }
+.fr-evidence { margin:10px 0; }
+.fr-truck { padding:6px 0; border-top:1px solid #cdd9ce; }
+.fr-truck-title { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; font-size:.84rem; }
+.fr-truck-title a { color:#28543a; font-weight:650; }
+.fr-truck-title span { color:var(--fr-tone); margin-left:auto; font-size:.76rem; font-weight:600; }
+.fr-question { margin:6px 0 0; }
+.fr-question summary { cursor:pointer; width:fit-content; }
+@media(max-width:600px) { #fleet-reports {padding:15px;} #report-question {font-size:16px;} }
