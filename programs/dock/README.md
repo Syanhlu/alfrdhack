@@ -28,19 +28,26 @@ The Pi persists each demonstration agreement and its signed outcome. The adapter
 
 ## Build and run locally
 
-From the repository root, with Solana's cargo-build-sbf and Node installed:
+From the repository root, use Node 24 to run the Pi's local escrow checks. These use the checked-in sBPFv0 program and LiteSVM 0.6 with ephemeral wallets.
 
 ```sh
 npm ci
-cargo build-sbf --arch v0 --manifest-path programs/dock/Cargo.toml --sbf-out-dir target/deploy
 npm run test:dock
 ```
 
-The tests load the deployed demo binary from `programs/dock/cold_relay_dock.so` by default. Set `DOCK_SBF=target/deploy/cold_relay_dock.so` for the instruction-level test after rebuilding the Rust program. Copy a verified build to `programs/dock/cold_relay_dock.so` when updating the Pi runtime. The tests run the compiled program, token program, Ed25519 verification, deposits and withdrawals in LiteSVM with ephemeral wallets. Run `npm test` for the existing application suite.
+Both binaries are built from [the same Rust source](src/lib.rs). Devnet requires sBPFv3 for new deployments. The Pi runtime uses sBPFv0. To rebuild, use `cargo-build-sbf` 4.2 or later and the Anza platform tools. [Anza's sBPFv3 build guide](https://github.com/anza-xyz/cargo-build-sbf#sbfpv3-migration)
+
+```sh
+cargo build-sbf --arch v3 --tools-version v1.58 --manifest-path programs/dock/Cargo.toml --sbf-out-dir target/devnet
+cargo build-sbf --arch v0 --tools-version v1.58 --manifest-path programs/dock/Cargo.toml --sbf-out-dir target/pi
+DOCK_SBF=target/pi/cold_relay_dock.so npm run test:dock
+```
+
+The public devnet binary is `programs/dock/cold_relay_dock_devnet.so` (sBPFv3, ELF flags 3, SHA-256 `e86166c81992ec5cdca3f0245d97770572d698e0d3939e4ee7e296eadb6873dd`). The Pi loads `programs/dock/cold_relay_dock.so`. The v3 binary was checked with the instruction-level escrow cases on LiteSVM 1.6.3.
 
 ## Devnet dashboard configuration
 
-Deploy the compiled program on devnet before configuring the dashboard. Set `DOCK_PROGRAM_ID` to its program address and `DOCK_BUYER_SIGNING_KEY` to the base64 PKCS8 Ed25519 key for a dedicated **devnet-only** demo buyer. Fund that wallet with test SOL for fees and rent and up to 2.00 devnet USDC in its associated token account for the two fixed bookings. The carrier's USDC account is created idempotently as part of settlement. Use the existing `PI_CARRIER_WALLET`, `STRAWBERRY_PUBLIC_KEY`, `STRAWBERRY_ORIGIN` and `STRAWBERRY_TOKEN`. Install `carrier/dock.mjs` alongside the updated `carrier/server.mjs`. The dashboard shows configuration status until the contract and keys are available.
+Deploy `programs/dock/cold_relay_dock_devnet.so` on devnet before configuring the dashboard. Set `DOCK_PROGRAM_ID` to its program address and `DOCK_BUYER_SIGNING_KEY` to the base64 PKCS8 Ed25519 key for a dedicated devnet buyer. Fund that wallet with devnet SOL for fees and rent and up to 2.00 devnet USDC in its associated token account for the two fixed bookings. The carrier's USDC account is created idempotently as part of settlement. Use the existing `PI_CARRIER_WALLET`, `STRAWBERRY_PUBLIC_KEY`, `STRAWBERRY_ORIGIN` and `STRAWBERRY_TOKEN`. Install `carrier/dock.mjs` alongside the updated `carrier/server.mjs`. The dashboard shows configuration status until the contract and keys are available.
 
 `GET /api/dock?tripId=TRK-072` reads escrow state and reports whether its signed report is published. The dashboard's explicit funding button posts only a fixed trip ID. The backend deposits the holdback, verifies and publishes the signed arrival, then settles from the stored report. This uses three transactions on a fresh booking and requires additional test SOL for the report account's rent and publication fee. If the Pi or RPC is interrupted, resume the same booking; an already published report is reused without fetching the Pi. Only two fixed bookings are exposed. Each escrow address is derived from the buyer, program, trip and arrival. Both the escrow and the stored report have Solana Explorer links. The joint-resolution instruction builder is exported from `lib/dock-escrow.mjs` for use by both signers. This prototype has not received an independent contract audit.
 

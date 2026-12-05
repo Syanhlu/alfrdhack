@@ -1,4 +1,4 @@
-import { escrowContractLink } from './escrow-contract.js';
+import { escrowContractLinks } from './escrow-contract.js';
 
 const root = document.querySelector('#overheating-demo');
 const seller = root?.dataset.role==='seller';
@@ -39,9 +39,11 @@ function mount(){
     </div><div class="heat-payment">
       <p id="heat-status" role="status">Ready to run</p><h3 id="heat-outcome">Freight payment</h3>
       <strong id="heat-amount">1.00 <small>USDC</small></strong>
-      ${escrowContractLink}
+      ${escrowContractLinks}
       <dl><div><dt>Withheld for dispute</dt><dd id="heat-withheld">0.00</dd></div><div><dt>Paid to seller</dt><dd id="heat-paid">0.00</dd></div></dl>
       <p id="heat-decision">Starting the truck reserves the buyer’s deposit.</p>
+      <aside class="heat-receipt"><span>Earlier settlement on public Solana devnet</span>
+        <a href="https://explorer.solana.com/tx/3MBZHcWtZsB39zryGtNw5JE5X7cMxrJ4Lbg6Qwwh5k8SksC6an2yx6jkf8Qfo9mPKTPksfmt7Bz77xMTFCwCS8zE?cluster=devnet" target="_blank" rel="noopener noreferrer">Truck 72 receipt · 1.00 USDC held</a></aside>
     </div></div><div class="heat-foot"><span id="heat-source">Raspberry Pi · local Solana ledger · virtual funds</span><a id="heat-share" hidden></a></div>
     <p id="heat-notice" role="status" hidden></p>
     <details id="heat-proof" hidden><summary>Verified settlement fingerprint</summary><code></code></details>`;

@@ -1,5 +1,5 @@
 import {mountDockSettlement} from './dock.js';
-import {escrowContractLink} from './escrow-contract.js';
+import {escrowContractLinks} from './escrow-contract.js';
 
 const root = document.getElementById('freight-agreement');
 const seller = root.dataset.role === 'seller';
@@ -28,7 +28,7 @@ root.innerHTML = `
     </div>
     <div class="agreement-balances">
       <span>Freight payment</span><strong>1.00 <small>USDC</small></strong>
-      ${escrowContractLink}
+      ${escrowContractLinks}
       <dl><div><dt>In escrow</dt><dd id="agreement-held">—</dd></div><div><dt>Paid to seller</dt><dd id="agreement-paid">—</dd></div></dl>
     </div>
   </div>

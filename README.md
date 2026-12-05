@@ -8,7 +8,7 @@ The same readings help the buyer act before delivery. Picture two trucks heading
 
 Built for Superteam UK's **Solana: Money That Moves** track at the ALFRD Hackathon.
 
-[Open the buyer desk](https://alfrdhack.vercel.app/) · [Open the seller console](https://alfrdhack.vercel.app/seller) · [Inspect the finalized USDC payment](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet)
+[Open the buyer desk](https://alfrdhack.vercel.app/) · [Open the seller console](https://alfrdhack.vercel.app/seller) · [See the 1.00 USDC hold on Solana Explorer](https://explorer.solana.com/tx/3MBZHcWtZsB39zryGtNw5JE5X7cMxrJ4Lbg6Qwwh5k8SksC6an2yx6jkf8Qfo9mPKTPksfmt7Bz77xMTFCwCS8zE?cluster=devnet)
 
 ## Try it in two minutes
 
@@ -24,13 +24,15 @@ The escrow program handles a fresh booking in three transactions.
 2. **Publish the arrival report.** At delivery, the Pi signs a summary of 71 readings taken six seconds apart. Solana checks the signature. The program stores the summary and signature in an account for that booking and rejects attempts to overwrite it. The individual readings and the salt used to fingerprint them stay off-chain.
 3. **Settle from the stored report.** A separate transaction reads the published account. If all readings fall within 0–6°C, the carrier receives the full payment. One reading outside that range keeps the whole amount in escrow. Missing or invalid evidence also leaves the deposit reserved. A retry uses the stored report without asking the sensor service for it again. Dividing a disputed balance requires signatures from both the buyer and carrier.
 
-The hosted overheating run executes the compiled Rust program with virtual funds in LiteSVM on the Pi. The journey pass and fleet messages below use public Solana devnet and have Explorer receipts. [Escrow implementation and deployment](programs/dock/README.md)
+The freight contract is deployed on public Solana devnet. We ran both bookings there using the signed arrival reports from the Pi. The **Start truck 72** button replays the journey on the Pi's local ledger, so a judge can watch the temperature cross the limit again without making another deposit. [Deployed program](https://explorer.solana.com/address/3nW1WSQLnPP6tfrD7SswVPgN4KwNW3iM5wm1H682kBa7?cluster=devnet) · [Deployment transaction](https://explorer.solana.com/tx/zyawk84tvwdQtDcEU3P4txjgZ3CsgHSrqXnZ5Lzp9q9pyZdV2CRMh38iembaFEd8Y6cxYUmXCwCTLuKohPPMKFD?cluster=devnet) · [Escrow implementation](programs/dock/README.md)
 
 ## Public devnet receipts
 
 | Flow | What either party can check |
 | --- | --- |
-| Journey pass on public devnet | At finalized slot `529754883`, the buyer paid 0.01 USDC and the carrier received 0.01 USDC. The gateway checks both token balances before releasing the report. After a timeout the agent looks up the same purchase before retrying. |
+| Truck 72 freight settlement | The Pi recorded 50 of 71 readings outside the agreed range. The program kept **1.00 USDC in escrow** and paid the carrier **0.00**. [Finalized hold](https://explorer.solana.com/tx/3MBZHcWtZsB39zryGtNw5JE5X7cMxrJ4Lbg6Qwwh5k8SksC6an2yx6jkf8Qfo9mPKTPksfmt7Bz77xMTFCwCS8zE?cluster=devnet) · [Vault balance](https://explorer.solana.com/address/7MZGPRNpjWUXzK5NvMYhwq2tY8rNEFmk3AWqN31DPcrA?cluster=devnet) |
+| Truck 81 freight settlement | All 71 readings were within range. The carrier received **1.00 USDC** and the vault balance fell to **0.00**. [Finalized payout](https://explorer.solana.com/tx/4XAWfTXhsp5u6ZWS7ARC4J7xCNyRamZ62X9bAHTeJsw4XP8ptMZgq3qCrYZZLPXaecpZTDDrGZt8Mfgy5NEE1Q3Z?cluster=devnet) |
+| Journey pass on public devnet | At finalized slot `529754883`, the buyer paid 0.01 USDC and the carrier received 0.01 USDC. The gateway checks both token balances before releasing the report. After a timeout the agent looks up the same purchase before retrying. [Journey pass receipt](https://explorer.solana.com/tx/3bq7zaZ6fFqRkQT1QArJZpAPui54TKJukJatXvfaFSkoWp9nNgY2Ec3usNk1XojLEmfA9LWTnWf5HuQt9RRfwNQJ?cluster=devnet) |
 | Fleet messages on public devnet | The published reply ties one batch of readings to one specific request. The raw readings and random salt stay off-chain. In the linked exchange the wallets returned the one lamport they sent and each paid a 5,000-lamport network fee. Routine sensor updates carry no blockchain fee. |
 
 The carrier's Raspberry Pi samples 50 virtual trucks every six seconds. The seller sees raw temperature and door histories. The buyer gets dispatch advice for two bookings. Both workspaces are public for judging.
@@ -73,4 +75,4 @@ Our hackathon build connects a Raspberry Pi carrier service, two browser workspa
 
 Carriers can already share live data through products such as Thermo King ColdChain Link. A buyer who gets that feed with freight has little reason to buy it again. We'd use that existing feed to compare time from delivery to payment on clean loads and count how often the parties release a temperature hold after inspection. We'd ask buyers whether the benefit justifies tying up their freight money before departure, and whether either party would pay a fee per settled journey. [Thermo King ColdChain Link](https://europe.thermoking.com/applications/connected-solutions/coldchain-link)
 
-Before moving real freight money, we would connect calibrated sensors, give each customer its own access and wallet controls, and run the escrow on public devnet with both parties.
+Before moving real freight money, we would connect calibrated sensors, give each customer its own access and wallet controls, and repeat the devnet exercise using actual delivery records supplied by both parties.
