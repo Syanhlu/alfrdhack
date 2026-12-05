@@ -1,5 +1,6 @@
 import { makeAgentRunner } from './agent-runner.js';
 import { mountAgentConsole } from './agent-ui.js';
+import { liveCommand, mountLiveFleet } from './live-fleet.js';
 import { mountReceiving, reviewReport } from './receiving.js';
 
 import { carrierPublicKey } from './carrier-key.js';
@@ -331,9 +332,14 @@ const runTrip = makeAgentRunner({
   },
 });
 const receiving = mountReceiving({ submit: text => agentConsole.submit(text), runTrip, openDraft: showDraft, getSelected: current });
+const liveFleet = mountLiveFleet({ submit: text => agentConsole.submit(text), readReceipt, buy: buyTrip, receiptUrl });
 const agentConsole = mountAgentConsole({
-  run: (text, emit) => receiving.commandIsCase(text) ? receiving.investigate(text, emit) : runTrip(text, emit),
-  onBusy: receiving.setConsoleBusy,
+  run(text, emit) {
+    const live = liveCommand(text);
+    if (live) return liveFleet.run(live,emit);
+    return receiving.commandIsCase(text) ? receiving.investigate(text, emit) : runTrip(text, emit);
+  },
+  onBusy(value) { receiving.setConsoleBusy(value); liveFleet.setBusy(value); },
 });
 render();
 new ResizeObserver(drawChart).observe($('history'));

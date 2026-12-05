@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chainProof } from '../lib/chain-proof.mjs';
-import { carrier, mint, payer } from '../lib/payments.mjs';
+import { carrier, mint, payer, piJourneyId } from '../lib/payments.mjs';
 
 const signature = '2'.repeat(88);
 const balance = (owner, amount) => ({ owner, mint, uiTokenAmount: { decimals: 6, amount } });
@@ -37,4 +37,22 @@ test('independent proof checks finality, signature, mint and both token deltas',
   }
   rpcResult = null;
   assert.deepEqual(await chainProof(signature), { status: 'pending' });
+});
+
+test('Pi proof verifies the new recipient and cannot be substituted by an archived payout', async t => {
+  const original = process.env.PI_CARRIER_WALLET;
+  t.after(() => { if (original === undefined) delete process.env.PI_CARRIER_WALLET; else process.env.PI_CARRIER_WALLET = original; });
+  const recipient = '2'.repeat(44);
+  process.env.PI_CARRIER_WALLET = recipient;
+  const result = { transaction: { signatures: [signature] }, slot: 513, blockTime: 123457, meta: {
+    err: null, fee: 5000, preTokenBalances: [balance(payer, '40000')],
+    postTokenBalances: [balance(payer, '30000'), balance(recipient, '10000')],
+  }};
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ jsonrpc: '2.0', id: 1, result }));
+  assert.equal((await chainProof(signature, piJourneyId)).status, 'finalized');
+  await assert.rejects(chainProof(signature), /fixed trip price and wallets/);
+  await assert.rejects(chainProof(signature, 'user-supplied-recipient'), /target/);
+  result.meta.postTokenBalances[1].owner = carrier;
+  await assert.rejects(chainProof(signature, piJourneyId), /fixed trip price and wallets/);
+  assert.equal((await chainProof(signature)).status, 'finalized');
 });

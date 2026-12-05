@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import access from '../api/access.mjs';
-import { carrier, getReceipt, mint, payer, purchase } from '../lib/payments.mjs';
+import { carrier, getReceipt, mint, payer, piJourneyId, piCarrierWallet, purchase } from '../lib/payments.mjs';
 
 const trip = 'TRK-042';
 const wallet = { id: 'cwlt_demo', walletId: 'privy_eb6tq0s42a31i2xh07lqczqy', publicKey: payer, isRuntimeExecutionAllowed: true };
@@ -11,7 +11,7 @@ const transfer = {
   memo: 'cold-relay-20261205-' + trip, token: mint, status: 'finalized', signature: '2'.repeat(88),
 };
 
-function provider(t, rows, execute) {
+function provider(t, rows, execute, wallets = [wallet]) {
   const originalKey = process.env.SDP_API_KEY;
   process.env.SDP_API_KEY = 'fixture';
   t.after(() => { if (originalKey === undefined) delete process.env.SDP_API_KEY; else process.env.SDP_API_KEY = originalKey; });
@@ -19,7 +19,7 @@ function provider(t, rows, execute) {
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const { origin, pathname, searchParams } = new URL(url);
     assert.equal(origin, 'https://sdp-api-devnet.solana.com');
-    if (pathname === '/v1/wallets') return Response.json({ data: { wallets: [wallet] } });
+    if (pathname === '/v1/wallets') return Response.json({ data: { wallets } });
     if (pathname === '/v1/payments/transfers') {
       assert.equal(searchParams.get('custodyWalletId'), wallet.id);
       return Response.json({ data: rows, meta: { hasMore: false } });
@@ -99,4 +99,39 @@ test('HTTP boundary rejects unknown trips, extra inputs, invalid origins and non
     await access({ ...req, ...overrides }, res);
     assert.equal(res.code, expected);
   }
+});
+
+test('Pi journey pays the matched custody recipient once with its own reference and rejects an old-carrier receipt', async t => {
+  const original = process.env.PI_CARRIER_WALLET;
+  t.after(() => { if (original === undefined) delete process.env.PI_CARRIER_WALLET; else process.env.PI_CARRIER_WALLET = original; });
+  const recipient = '2'.repeat(44);
+  const recipientWallet = { id: 'cwlt_pi', publicKey: recipient, status: 'active' };
+  const rows = [transfer];
+  const posts = provider(t, rows, init => {
+    const { destination, memo, amount, token } = JSON.parse(init.body);
+    assert.equal(destination, recipient);
+    assert.equal(token, mint);
+    assert.equal(amount, '0.01');
+    const row = { ...transfer, destination, memo };
+    rows.push(row);
+    return Response.json({ data: { transfer: row } });
+  }, [wallet, recipientWallet]);
+  for (const invalid of ['', payer, carrier, '1'.repeat(33), 'z'.repeat(44)]) {
+    process.env.PI_CARRIER_WALLET = invalid;
+    assert.throws(() => piCarrierWallet(), /not configured/);
+  }
+  process.env.PI_CARRIER_WALLET = recipient;
+  const quote = await getReceipt(piJourneyId);
+  assert.equal(quote.status, 'locked');
+  assert.equal(quote.recipient, recipient);
+  assert.equal(quote.payer, payer);
+  assert.notEqual(quote.memo, transfer.memo);
+  await purchase(piJourneyId);
+  assert.equal((await purchase(piJourneyId)).reused, true);
+  rows[1].destination = carrier;
+  await assert.rejects(purchase(piJourneyId), /does not match/);
+  recipientWallet.status = 'inactive';
+  await assert.rejects(purchase(piJourneyId), /active wallet/);
+  assert.equal((await getReceipt(trip)).status, 'confirmed');
+  assert.equal(posts.length, 1);
 });

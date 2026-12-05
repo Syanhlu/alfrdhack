@@ -4,28 +4,55 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#182822">
-  <title>Receiving desk · Cold Relay</title>
+  <title>Strawberry fleet · Cold Relay</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/agent.css">
   <link rel="stylesheet" href="/receiving.css">
   <link rel="stylesheet" href="/journey-verifier.css">
+  <link rel="stylesheet" href="/live-fleet.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-<a class="skip-to-content" href="#main">Skip to receiving desk</a>
+<a class="skip-to-content" href="#main">Skip to fleet request</a>
 <header class="mast">
   <div class="wrap mast-inner">
     <a href="#main" class="brand" aria-label="Cold Relay home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Cold Relay</a>
     <nav class="mast-nav" aria-label="Workspace">
-      <a href="#receiving-case">Receiving</a><a href="#agent-console">Agent</a><a href="#fleet-overview">Fleet</a>
+      <a href="#live-fleet">Live fleet</a><a href="#receiving-case">Journey replay</a><a href="#agent-console">Agent</a>
     </nav>
     <span class="network"><i></i>Solana devnet</span>
   </div>
 </header>
 <main id="main" class="wrap" tabindex="-1">
+  <section id="live-fleet" aria-labelledby="live-title">
+    <header class="live-heading">
+      <div><h1 id="live-title">Strawberry fleet</h1><p>Request fresh trailer readings from the carrier’s Raspberry Pi.</p></div>
+      <a href="#receiving-case">Open journey replay ↓</a>
+    </header>
+    <div class="live-grid">
+      <section class="live-request" aria-labelledby="live-request-heading">
+        <h2 id="live-request-heading">Fleet request</h2>
+        <p>Two simulated truck sensors report trailer temperature and door position when the agent asks.</p>
+        <div class="row-actions live-actions"><button class="btn primary" id="live-scan" type="button">Request fleet readings</button><button class="btn" id="live-monitor" type="button">Review truck 72 pass</button></div>
+        <p id="live-state" role="status">Fleet snapshots are free. A 0.01 test-USDC pass adds truck 72’s last 40 seconds.</p>
+        <details id="live-wallets" hidden><summary>Devnet wallets</summary><dl><dt>Wholesaler pays from</dt><dd id="live-payer"></dd><dt>Strawberry carrier receives at</dt><dd id="live-recipient"></dd></dl><a id="live-receipt" hidden>View journey payment ↗</a></details>
+      </section>
+      <section class="live-readings" aria-labelledby="live-readings-heading">
+        <h2 id="live-readings-heading">Latest response</h2>
+        <div id="live-readings"><p>Readings appear when the Pi answers.</p></div>
+      </section>
+    </div>
+    <section class="live-trace" aria-labelledby="live-trace-heading">
+      <div class="live-section-head"><h2 id="live-trace-heading">Request path</h2><span id="live-request-id"></span></div>
+      <ol id="live-steps">
+        <li data-stage="request">Your request</li><li data-stage="fleet-selected">Fleet selected</li><li data-stage="sent">Sent to Pi</li><li data-stage="received">Pi processing</li><li data-stage="sensors-read">Sensors read</li><li data-stage="response-ready">Signed Pi reply</li><li data-stage="verified">Agent parsed</li><li data-stage="logged">Logged on Pi</li>
+      </ol>
+    </section>
+    <section class="live-log" aria-labelledby="live-log-heading" hidden><h2 id="live-log-heading">Request log</h2><ul id="live-log"></ul></section>
+  </section>
   <section id="receiving-case" aria-labelledby="desk-title">
     <header class="desk-heading">
-      <div><h1 id="desk-title">Receiving desk</h1><p>New Covent Garden Market, London</p></div>
+      <div><h2 id="desk-title">Receiving desk · journey replay</h2><p>New Covent Garden Market, London</p></div>
       <div class="desk-datestamp"><time id="journey-clock" datetime="2026-12-05T12:00:00Z">5 Dec 2026 · 12:00 UTC</time><span>Journey replay · simulated shipments</span></div>
     </header>
     <div class="receiving-layout">
@@ -63,8 +90,8 @@
           <button type="button" data-command="Draft a carrier email">Draft carrier email</button>
         </div>
       </div>
-      <div class="console-diagram" role="group" aria-label="Agent workflow diagram">
-        <div class="diagram-heading"><h3>Workflow</h3><span id="diagram-state">Awaiting command</span></div>
+      <div class="console-diagram" role="group" aria-label="Agent tool activity">
+        <div class="diagram-heading"><h3>Tool activity</h3><span id="diagram-state">Awaiting command</span></div>
         <div class="workflow-map" id="agent-workflow">
           <svg aria-hidden="true" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
             <path data-edge="carrier" d="M15 50 H27 Q30 50 30 47 V27 Q30 24 33 24 H50"/>
@@ -94,7 +121,7 @@
       </details>
     </div>
   </section>
-  <h2 id="fleet-overview" class="fleet-overview-title">Fleet overview</h2>
+  <h2 id="fleet-overview" class="fleet-overview-title">Replay fleet overview</h2>
   <section class="metrics" aria-label="Fleet summary">
     <div class="metric"><span class="metric-icon fleet" aria-hidden="true">▤</span><div><span>Active shipments</span><strong id="count-all">–</strong></div></div>
     <div class="metric"><span class="metric-icon warm" aria-hidden="true">↗</span><div><span>Temperature alerts</span><strong id="count-warm">–</strong></div></div>

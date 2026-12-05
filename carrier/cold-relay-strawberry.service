@@ -1,0 +1,21 @@
+[Unit]
+Description=Cold Relay strawberry sensor simulator
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=cold-relay-strawberry
+StateDirectoryMode=0700
+EnvironmentFile=/etc/cold-relay/strawberry.env
+ExecStart=/usr/bin/node /opt/cold-relay/carrier/server.mjs
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

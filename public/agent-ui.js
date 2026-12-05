@@ -54,6 +54,10 @@ export function mountAgentConsole({ run, onBusy }) {
 
   function showResult(answer) {
     result.replaceChildren(textNode('p', answer.message));
+    if (answer.liveFleet) {
+      const liveLink = textNode('a', 'View live request and readings');
+      liveLink.href = '#live-fleet'; result.append(liveLink);
+    }
     const link = receiptLink(answer.explorerUrl);
     if (link) result.append(link);
     if (!answer.draft) return;
