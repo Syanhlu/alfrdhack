@@ -153,10 +153,8 @@ function mountMap(root) {
       truck.marker.setAttribute('transform', 'translate('+x.toFixed(2)+' '+y.toFixed(2)+') scale('+viewScale+')');
       if (truck === selected) {
         const pct = Math.round(pos.progress * 100);
-        if (origin.textContent !== pos.origin) {
-          origin.textContent = pos.origin;
-          destination.textContent = pos.destination;
-        }
+        if (origin.textContent !== pos.origin) origin.textContent = pos.origin;
+        if (destination.textContent !== pos.destination) destination.textContent = pos.destination;
         if (percent.textContent !== pct+'%') {
           percent.textContent = pct+'%';
           progress.value = pct;
