@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dock payout · Cold Relay</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/live-fleet.css">
+  <link rel="stylesheet" href="/fleet-desk.css">
+  <script type="module" src="/dock.js"></script>
+</head>
+<body>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="/">Cold Relay</a>
+    <a href="/" class="network">Buyer desk</a>
+    <span class="network">Solana devnet</span>
+  </div></header>
+  <main id="live-fleet" class="wrap">
+    <header class="live-heading"><div><h1>Dock payout</h1><p>Strawberry freight · Arrival replay</p></div></header>
+    <section id="dock" class="live-request" aria-label="Freight settlement">
+      <h2>Settle the carrier’s 1.00 USDC</h2>
+      <p>The Pi checks 71 readings from the final seven minutes and signs a summary. If all are within 0–6°C, the carrier receives the full payment. One reading outside that range holds the full amount for inspection.</p>
+      <label for="dock-trip">Shipment</label>
+      <select id="dock-trip"><option value="TRK-081">TRK-081 · Within range</option><option value="TRK-072">TRK-072 · Trailer warmed</option></select>
+      <div class="row-actions live-actions">
+        <button class="btn primary" type="button" disabled>Fund 1.00 devnet USDC and replay arrival</button>
+        <button class="btn dock-recheck" type="button">Check escrow</button>
+      </div>
+      <p role="status">Checking escrow…</p>
+      <a class="dock-account" hidden target="_blank" rel="noopener noreferrer">View escrow on Solana Explorer ↗</a>
+      <details hidden><summary>Signed evidence fingerprint</summary><code style="overflow-wrap:anywhere"></code><p><a>Download signed arrival summary</a></p></details>
+    </section>
+  </main>
+</body>
+</html>

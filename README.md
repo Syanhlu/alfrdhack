@@ -2,6 +2,10 @@
 
 Cold Relay helps a strawberry wholesaler decide which incoming delivery needs a call to dispatch. The Raspberry Pi runs 50 virtual refrigerated trucks. The buyer sees delivery advice for their two booked journeys. The seller operates the Pi and can inspect the underlying sensor readings.
 
+## Freight settlement at the dock
+
+Open **Dock payout** for two fixed strawberry arrival replays. Each reserves 1.00 devnet USDC. The Pi checks 71 readings from the final seven minutes and signs how many fell outside the agreed 0–6°C range. Zero excursions releases the full deposit. Any excursion holds the full amount for inspection. The raw readings stay on the Pi. [Program and setup](programs/dock/README.md)
+
 ## Try the two workspaces
 
 - **Buyer desk.** Open **Strawberry arrivals** and run “Compare trucks 71 and 72. Which one should I call first?” Each journey shows its route, status and suggested action. TRK-071 includes the dispatch report with freight. **Review pass** offers a one-time 0.01 devnet USDC payment for TRK-072’s report or the receipt for an existing pass. The buyer’s browser receives summaries only. All visitors to this demo share one buyer, its two booked journeys and its devnet wallet. [Open buyer desk](https://alfrdhack.vercel.app/)

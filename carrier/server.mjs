@@ -3,6 +3,7 @@ import { createHash, createPrivateKey, createPublicKey, randomInt, sign, timingS
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { maxRequestAgeMs, sensorIdFor, sensorMessageFor, validRequest, validWalletAddress, verifyCarrierResponse } from './protocol.mjs';
+import { dockEvidence, dockTrips } from './dock.mjs';
 import { openFleetHistory } from './history.mjs';
 import { openAgentLog } from './log.mjs';
 import { readSensor } from './sensor.mjs';
@@ -88,6 +89,13 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     if (req.url === '/health' && req.method === 'GET') return reply(res, 200, { service: 'strawberry-pi', status: 'ok' });
     const stream = req.url === '/v1/fleet/read-stream';
     const memoRoute = req.url === '/v1/fleet/memos';
+    const dockTrip = dockTrips.find(id => req.url === '/v1/fleet/dock/' + id);
+    if (dockTrip) {
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return reply(res,405,{message:'Use GET.'}); }
+      if (!timingSafeEqual(bearer, digest(req.headers.authorization || ''))) return reply(res,401,{message:'Unauthorised.'});
+      try { return reply(res,200,dockEvidence(dockTrip,settlementWallet,privateKey,stateDir,clock())); }
+      catch { return reply(res,503,{message:'Signed arrival evidence is unavailable.'}); }
+    }
     if (!stream && !memoRoute && !['/v1/fleet/read','/v1/fleet/log'].includes(req.url)) return reply(res, 404, { message: 'Unknown route.' });
     if (req.method !== 'POST' && !(memoRoute && req.method === 'GET')) { res.setHeader('Allow', memoRoute?'GET, POST':'POST'); return reply(res, 405, { message: 'Unsupported method.' }); }
     if (!timingSafeEqual(bearer, digest(req.headers.authorization || ''))) return reply(res, 401, { message: 'Unauthorised.' });
