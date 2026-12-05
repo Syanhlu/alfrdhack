@@ -137,7 +137,7 @@ function unpack(kind, requestId, bytes) {
   return payload;
 }
 
-export async function decodeFleetMemos(parts) {
+export async function decodeFleetMemos(parts, {includeMessageHex=false}={}) {
   if (!Array.isArray(parts) || !parts.length || parts.length>255) invalid();
   let common;
   const ordered = new Map();
@@ -159,5 +159,10 @@ export async function decodeFleetMemos(parts) {
   if (bodyHex.length>maxBodyBytes*2) invalid();
   const body=fromHex(bodyHex);
   if (await digest(key,body)!==common.slice(36)) invalid();
-  return {kind,payload:unpack(kind,requestId,body)};
+  const payload = unpack(kind,requestId,body);
+  // The request ends with its UTF-8 message. Slice the actual reassembled bytes for the visualizer.
+  if (includeMessageHex && kind === 'request') {
+    return {kind,payload,messageHex:bodyHex.slice(-utf8.encode(payload.message).length * 2)};
+  }
+  return {kind,payload};
 }
