@@ -31,7 +31,6 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
 
   async function acquire(entry, received, arrivalTick, publish) {
     const {requestId, requestedAt, view, tripIds, message, positions} = entry.request;
-    const sensorMessage = sensorMessageFor(entry.request);
     const elapsed = from => Math.round(performance.now() - from);
     const event = (step, at, from) => message ? {step, at, durationMs:elapsed(from)} : {step, at};
     const events = [event('received', received, arrivalTick)];
@@ -40,6 +39,7 @@ export function createCarrierServer({ token, signingKey, settlementWallet, state
     const polling = performance.now();
     async function poll(tripId, index) {
       const sensorId = sensorIdFor(tripId), startedAt = time(), started = performance.now();
+      const sensorMessage = sensorMessageFor(entry.request,tripId);
       const requestFields = {requestId, tripId, sensorId, message:sensorMessage};
       publish({type:'sensor-start', ...requestFields, at:startedAt});
       await waitForSensor(tripId);

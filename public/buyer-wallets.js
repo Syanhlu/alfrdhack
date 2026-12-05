@@ -26,6 +26,15 @@ if (panel) {
       title.textContent=leg.kind==='request' ? 'Agent → carrier' : 'Carrier → agent';
       line.textContent=(leg.kind==='request' ? 'Request' : 'Fingerprint reply')+' · '+captions[leg.status]+(leg.at?' · '+formatTime(leg.at):'');
       card.append(title,line);
+      if (leg.memo) {
+        const memo=document.createElement('code');
+        memo.className='bw-memo';memo.textContent=leg.memo;card.append(memo);
+      }
+      if (leg.status==='confirmed') {
+        const amount=document.createElement('p');
+        amount.textContent='Transferred '+leg.transferLamports+' '+(leg.transferLamports===1?'lamport':'lamports')+' · Fee '+leg.feeLamports.toLocaleString('en-GB')+' lamports';
+        card.append(amount);
+      }
       if(leg.signature) card.append(explorer('tx',leg.signature,'Transaction receipt'));
       legs.append(card);
     }
@@ -33,7 +42,9 @@ if (panel) {
     if(exchange) {
       const confirmed=exchange.legs.filter(leg=>leg.status==='confirmed');
       const fee=confirmed.reduce((n,leg)=>n+leg.feeLamports,0);
-      totals.textContent=confirmed.length+' of 2 messages confirmed · 0 SOL transferred · '+fee.toLocaleString('en-GB')+' lamports in confirmed network fees';
+      const sent=confirmed.find(leg=>leg.kind==='request')?.transferLamports ?? 0;
+      const returned=confirmed.find(leg=>leg.kind==='reply')?.transferLamports ?? 0;
+      totals.textContent=confirmed.length+' of 2 confirmed · '+sent+' sent / '+returned+' returned (lamports) · Network fees '+fee.toLocaleString('en-GB')+' lamports';
     }
     const dl=details.querySelector('dl');dl.replaceChildren();
     for(const [role,address] of [['Agent',wallets.agent],['Carrier',wallets.carrier]]) {

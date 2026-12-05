@@ -11,8 +11,6 @@
   <link rel="stylesheet" href="/buyer-wallets.css">
   <script type="module" src="/buyer.js"></script>
   <script type="module" src="/buyer-wallets.js"></script>
-  <link rel="stylesheet" href="/memo-display.css">
-  <script type="module" src="/memo-display.js"></script>
   <link rel="stylesheet" href="/agreement.css">
   <script type="module" src="/agreement.js"></script>
 </head>
@@ -62,8 +60,8 @@
     <p id="buyer-activity-empty">Waiting for the first completed update…</p>
     <ol id="buyer-activity-log" aria-label="Recent buyer actions and carrier checks"></ol>
   </section>
-  <section id="buyer-wallet-activity" aria-label="Wallet messages"></section>
-  <section id="memo-display" aria-label="Wallet message conversion"></section>
+  <span id="memo-display" aria-hidden="true"></span>
+    <section id="buyer-wallet-activity" aria-label="Wallet messages"></section>
   <footer>UK strawberry fleet · Virtual journeys</footer>
 </main>
 <dialog id="receiving-review" aria-labelledby="review-heading">

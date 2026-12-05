@@ -10,7 +10,7 @@ const receiver = to58(Buffer.alloc(32,18));
 const blockhash = to58(Buffer.alloc(32,33));
 const recent = async method => {assert.equal(method,'getLatestBlockhash');return {value:{blockhash,lastValidBlockHeight:100}};};
 
-test('publishes short and multipart ASCII memos with one signature, a zero transfer, verified wire, and actual fee', async () => {
+test('publishes short and multipart ASCII memos with one signature, a one-lamport transfer, verified wire, and actual fee', async () => {
   const memos = ['01','a'.repeat(127),'b'.repeat(128),'c'.repeat(400)];
   const records = await prepareMemoBatch(signer,receiver,memos,recent);
   for (const record of records) {
@@ -20,6 +20,7 @@ test('publishes short and multipart ASCII memos with one signature, a zero trans
     assert.deepEqual(raw.subarray(101,133),from58(receiver));
     assert.equal(to58(raw.subarray(1,65)),record.signature);
     assert.equal(verify(null,raw.subarray(65),createPublicKey(key),raw.subarray(1,65)),true);
+    assert.equal(raw.readBigUInt64LE(65+4+5*32+1+9),1n);
     assert.ok(raw.length <= 1232);
   }
   const events=[], sent=[];
@@ -37,6 +38,7 @@ test('publishes short and multipart ASCII memos with one signature, a zero trans
   const receipts=await publishMemoBatch(records,evt=>events.push(evt),request);
   assert.deepEqual(sent,records.map(r=>r.signature));
   assert.deepEqual(receipts.map(r=>r.memo),memos);
+  assert.deepEqual(receipts.map(r=>r.transferLamports),[1,1,1,1]);
   assert.deepEqual(receipts.map(r=>r.feeLamports),[5000,5000,5000,5000]);
   assert.equal(events.filter(e=>e.status==='confirmed').length,4);
   assert.equal(events.filter(e=>e.status==='submitted').length,4);
@@ -69,4 +71,14 @@ test('recovering a batch resumes its existing confirmed bytes without signing or
   const receipts=await publishMemoBatch([existing,newPart],()=>{},request);
   assert.deepEqual(sent,[newPart.wire]);
   assert.deepEqual(receipts.map(r=>r.signature),[existing.signature,newPart.signature]);
+});
+
+test('resumes existing zero-lamport journal records with their original instruction', async()=>{
+  const records=await prepareMemoBatch(signer,receiver,['archived request'],recent,0);
+  delete records[0].transferLamports;
+  const check=()=>publishMemoBatch(records,()=>{},async method=>method==='getSignatureStatuses' ? {value:[{err:null}]} :
+    {slot:888,meta:{err:null,fee:5000},transaction:[records[0].wire,'base64']});
+  assert.equal((await check())[0].transferLamports,0);
+  records[0].transferLamports=1;
+  await assert.rejects(check(),/Invalid devnet memo instructions/);
 });

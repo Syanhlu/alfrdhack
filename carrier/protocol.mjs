@@ -7,8 +7,19 @@ export const validWalletAddress = value => typeof value === 'string' && /^[1-9A-
 const steps = ['received', 'sensors-read', 'response-ready'];
 export const maxRequestAgeMs = 90_000;
 const skewMs = 30_000;
-export const fleetRequestMessage = 'Read trailer temperature, door state and GPS position for all 50 UK trucks.';
-export function sensorMessageFor(request) {
+export function truckRequest(tripIds) {
+  if (!Array.isArray(tripIds) || !tripIds.length || new Set(tripIds).size !== tripIds.length ||
+      !tripIds.every(id => allowedTrips.has(id))) throw Error('Invalid truck list.');
+  return JSON.stringify(tripIds.map(id => Number(id.slice(4))));
+}
+export function parseTruckRequest(memo) {
+  if (typeof memo !== 'string' || memo.length > 256) throw Error('Invalid truck request.');
+  const ids = JSON.parse(memo).map(n => 'TRK-' + String(n).padStart(3,'0'));
+  if (truckRequest(ids) !== memo) throw Error('Noncanonical truck request.');
+  return ids;
+}
+export function sensorMessageFor(request,tripId) {
+  if (request.message?.startsWith('[')) return truckRequest([tripId]);
   if (!request.positions) return 'Read trailer temperature and door state';
   // In-flight traces from the prior gateway must keep their exact signed instruction.
   return request.message?.includes('simulated GPS position') ? 'Read trailer temperature, door state and simulated GPS position'
@@ -71,7 +82,7 @@ export function verifyCarrierResponse(envelope, request, pinnedPublicKey, now = 
       || !calls.every((c, i) => {
         const startMs = timestamp(c?.startedAt), finishMs = timestamp(c?.finishedAt);
         const sampleMs = timestamp(readings[i].at);
-        return c?.tripId === request.tripIds[i] && c.sensorId === sensorIdFor(c.tripId) && c.message === sensorMessageFor(request)
+        return c?.tripId === request.tripIds[i] && c.sensorId === sensorIdFor(c.tripId) && c.message === sensorMessageFor(request,c.tripId)
           && startMs >= timestamp(events[0].at) && finishMs >= startMs && finishMs <= timestamp(events[1].at)
           && sampleMs >= startMs && sampleMs <= finishMs && validDuration(c.durationMs) && c.durationMs <= events[1].durationMs + 1;
       })) {

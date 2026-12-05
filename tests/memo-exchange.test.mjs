@@ -10,7 +10,7 @@ import {openMemoDesk} from '../carrier/memo-exchange.mjs';
 import {createCarrierServer} from '../carrier/server.mjs';
 import {readSensor} from '../carrier/sensor.mjs';
 import {to58} from '../carrier/solana-rpc.mjs';
-import {decodeFleetMemos} from '../public/fleet-memo-codec.mjs';
+import {parseTruckRequest} from '../carrier/protocol.mjs';
 import {fleetRoutes} from '../public/fleet-routes.mjs';
 
 const agent={address:to58(Buffer.alloc(32,1))},carrier={address:to58(Buffer.alloc(32,2))};
@@ -43,18 +43,20 @@ function chain() {
   function confirm(record,index,progress) {
     progress({index,status:'submitted',signature:record.signature});
     progress({index,status:'confirmed',signature:record.signature,memo:Buffer.from(record.wire,'base64').toString(),
-      slot:700+index,feeLamports:5000});
+      slot:700+index,feeLamports:5000,transferLamports:1});
   }
   return {prepared,prepare,confirm,publish:async(records,progress)=>records.forEach((r,i)=>confirm(r,i,progress))};
 }
 
-test('pays only memo fees, reads the confirmed request before replying and keeps sensor readings off the public ledger', async t=>{
+test('returns one devnet lamport, reads the confirmed request before replying and keeps sensor readings off the public ledger', async t=>{
   const stateDir=directory(t),ledger=chain();
   let reads=0,desk;
   desk=openMemoDesk({stateDir,agent,carrier,prepare:ledger.prepare,publish:ledger.publish,readFleet:async request=>{
     const job=desk.snapshot().exchange;
     assert.ok(job.request.parts.every(p=>p.status==='confirmed'));
-    assert.deepEqual((await decodeFleetMemos(ledger.prepared[0].memos)).payload,request);
+    assert.equal(ledger.prepared[0].memos.length,1);
+    assert.deepEqual(parseTruckRequest(ledger.prepared[0].memos[0]),request.tripIds);
+    assert.equal(request.message,JSON.stringify(Array.from({length:50},(_,i)=>71+i)));
     assert.deepEqual(request.tripIds,tripIds);reads++;
     return readings;
   }});
@@ -70,13 +72,14 @@ test('pays only memo fees, reads the confirmed request before replying and keeps
   const parts=[...exchange.request.parts,...exchange.reply.parts];
   assert.ok(parts.every(p=>p.status==='confirmed'&&p.signature&&p.slot>=700&&p.memo.length<=400));
   assert.equal(parts.reduce((fee,p)=>fee+p.feeLamports,0),10000);
-  assert.equal(exchange.privacy,'commitment-v1');
+  assert.equal(exchange.privacy,'commitment-v2');
+  assert.deepEqual(parts.map(p=>p.transferLamports),[1,1]);
   assert.equal(exchange.fingerprintVerified,true);
   const journal = JSON.parse(readFileSync(join(stateDir,'memo-exchange.json')));
-  const expected = createHash('sha256').update(JSON.stringify([exchange.privacy,exchange.id,journal.salt,readings])).digest('hex');
-  assert.equal(exchange.reply.parts[0].memo,'c203'+exchange.id.replaceAll('-','')+expected);
+  const expected = createHash('sha256').update(JSON.stringify([exchange.privacy,exchange.id,journal.salt,readings])).digest('base64url');
+  assert.deepEqual(JSON.parse(exchange.reply.parts[0].memo),{request:parts[0].signature,proof:expected});
   assert.ok(!JSON.stringify(exchange).includes(journal.salt));
-  await assert.rejects(decodeFleetMemos(exchange.reply.parts.map(p=>p.memo)));
+  assert.throws(()=>parseTruckRequest(exchange.reply.parts[0].memo));
   journal.readings[0].temp++;
   writeFileSync(join(stateDir,'memo-exchange.json'),JSON.stringify(journal));
   const reopened=openMemoDesk({stateDir,agent,carrier});
@@ -93,7 +96,7 @@ test('rejects a mismatched partial reply and resumes an interrupted journal usin
   let replyAttempts=0, restartPoint, sampled=0;
   const desk=openMemoDesk({stateDir,agent,carrier,readFleet:async()=>{sampled++;return readings;},
     prepare:ledger.prepare,backoff:async()=>{},publish:async(records,progress)=>{
-      if (Buffer.from(records[0].wire,'base64').toString().startsWith('c101')) return ledger.publish(records,progress);
+      if (Buffer.from(records[0].wire,'base64').toString().startsWith('[')) return ledger.publish(records,progress);
       replyAttempts++;
       assert.deepEqual(JSON.parse(readFileSync(journal)).reply.records,records);
       progress({index:0,status:'submitted',signature:records[0].signature});

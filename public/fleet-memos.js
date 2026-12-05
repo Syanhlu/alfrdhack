@@ -30,7 +30,7 @@ function mountMemoPanel(root) {
       <div><span>Carrier message wallet <small id="memo-carrier-activity" hidden></small></span><div id="memo-carrier">Loading address…</div></div>
     </div>
     <div class="memo-summary"><p id="memo-status" role="status">Checking wallet activity…</p>
-      <p class="memo-cost"><strong id="memo-transfer">0 SOL transferred</strong><span id="memo-fees">Devnet fees apply on publication</span></p></div>
+      <p class="memo-cost"><strong id="memo-transfer">Awaiting transfer receipts</strong><span id="memo-fees">Devnet fees apply on publication</span></p></div>
     <p id="memo-reference" hidden></p>
     <div class="memo-legs">
       <section data-memo-leg="request"><h3>Agent → carrier <span>Request</span></h3><p class="memo-progress">Waiting for a request.</p><div class="memo-parts"></div><div class="memo-decoded"></div></section>
@@ -57,16 +57,18 @@ function mountMemoPanel(root) {
       let row = leg.rows[i];
       if (!row) {
         const wrap=node('div');wrap.className='memo-part';
-        const details=node('details'), title=node('summary'), hex=node('code');
+        const details=node('details'), title=node('summary'), contents=node('code');
+        details.open=exchange.privacy==='commitment-v2';
         const proof=node('div');proof.className='memo-proof';
-        details.append(title,hex);wrap.append(details,proof);leg.parts.append(wrap);
-        row={title,hex,proof};leg.rows.push(row);
+        details.append(title,contents);wrap.append(details,proof);leg.parts.append(wrap);
+        row={title,contents,proof};leg.rows.push(row);
       }
       const memo = part.memo || '';
-      const byteCount = /^[0-9a-f]+$/i.test(memo) ? memo.length : new TextEncoder().encode(memo).length;
+      const byteCount = new TextEncoder().encode(memo).length;
       const label = ({queued:'Queued',submitted:'Submitted',sending:'Sending',confirmed:'Confirmed',failed:'Failed'})[part.status] || 'Pending';
-      row.title.textContent='Part '+(i+1)+' of '+parts.length+' · '+byteCount+' bytes · '+label;
-      if (row.hex.textContent!==memo) row.hex.textContent=memo;
+      const money=part.status==='confirmed' ? ' · '+(part.transferLamports ?? 0)+' lamports sent · '+part.feeLamports.toLocaleString('en-GB')+' lamports fee' : '';
+      row.title.textContent=(parts.length>1?'Part '+(i+1)+' of '+parts.length:'Memo')+' · '+byteCount+' bytes · '+label+money;
+      if (row.contents.textContent!==memo) row.contents.textContent=memo;
       if (row.proof.dataset.signature!==(part.signature||'')) {
         row.proof.dataset.signature=part.signature||'';
         row.proof.replaceChildren();
@@ -77,7 +79,8 @@ function mountMemoPanel(root) {
       }
     }
     if (!parts.length || confirmed!==parts.length) return;
-    if (leg.kind==='reply' && exchange.privacy==='commitment-v1') {
+    if (leg.kind==='request' && exchange.privacy==='commitment-v2') return;
+    if (leg.kind==='reply' && ['commitment-v1','commitment-v2'].includes(exchange.privacy)) {
       leg.preview.textContent=exchange.fingerprintVerified===true
         ? 'Fingerprint verified. The Pi’s sensor readings match the receipt.'
         : 'Public fingerprint recorded. Its match with the Pi’s sensor readings is unverified.';
@@ -132,6 +135,8 @@ function mountMemoPanel(root) {
     for (const leg of legs) renderLeg(leg,exchange);
     const parts=legs.flatMap(leg=>exchange?.[leg.kind]?.parts||[]);
     const fees=parts.filter(p=>Number.isSafeInteger(p.feeLamports) && p.feeLamports>=0);
+    const amount = kind => exchange?.[kind]?.parts.reduce((n,p)=>n+(p.status==='confirmed' ? p.transferLamports ?? 0 : 0),0) ?? 0;
+    $('#memo-transfer').textContent=amount('request')+' sent / '+amount('reply')+' returned (lamports)';
     $('#memo-fees').textContent=fees.length ? 'Recorded fees · '+fees.reduce((n,p)=>n+p.feeLamports,0).toLocaleString('en-GB')+' lamports'
       : exchange ? 'Awaiting recorded fees' : 'Devnet fees apply on publication';
     const reference=$('#memo-reference'); reference.hidden=!exchange;
@@ -141,7 +146,7 @@ function mountMemoPanel(root) {
       exchange.status==='failed' ? 'Exchange stopped. '+(exchange.error||'Review the transaction details below.') :
       active(exchange) ? 'Exchange in progress. Checking Solana confirmations…' : 'Last known exchange state · '+exchange.status;
     status.textContent=message+(next>Date.now()&&!active(exchange)?' Next request available at '+utc(state.nextAllowedAt)+'.':'');
-    if (exchange?.status==='confirmed' && (exchange.privacy!=='commitment-v1' || exchange.fingerprintVerified===true) && Array.isArray(exchange.readings) && exchange.readings.length && exchange.id!==displayedReadingsId) {
+    if (exchange?.status==='confirmed' && (!exchange.privacy || exchange.fingerprintVerified===true) && Array.isArray(exchange.readings) && exchange.readings.length && exchange.id!==displayedReadingsId) {
       displayedReadingsId=exchange.id;
       const cutoff=Date.now()-600000;
       const fresh=exchange.readings.filter(r=>Number.isFinite(r.temp) && ['open','closed'].includes(r.door) && Date.parse(r.at)>=cutoff && Date.parse(r.at)<=Date.now()+30000);

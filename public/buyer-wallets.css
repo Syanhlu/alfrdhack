@@ -17,3 +17,5 @@
 .bw-details dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;}
 .bw-details dd {margin:0;overflow-wrap:anywhere;}
 @media(max-width:600px){#buyer-wallet-activity{padding:16px;}.bw-legs{grid-template-columns:1fr;}.bw-legs p{font-size:13px;}}
+
+.bw-legs .bw-memo {display:block;padding:9px 10px;margin:.45rem 0;background:#1e372a;color:#e1f5cc;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,monospace;}

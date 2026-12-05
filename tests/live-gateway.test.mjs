@@ -73,7 +73,7 @@ async function exercise(t, view, failure, version=2) {
       const start = Date.now(), iso = ms => new Date(ms).toISOString();
       const batchSize = body.tripIds.length > 2 ? 10 : 1;
       const sensorCalls = body.tripIds.map((tripId,i)=>({
-        tripId, sensorId:sensorIdFor(tripId), message:sensorMessageFor(body),
+        tripId, sensorId:sensorIdFor(tripId), message:sensorMessageFor(body,tripId),
         startedAt:iso(start+500*Math.floor(i/batchSize)), finishedAt:iso(start+500*(Math.floor(i/batchSize)+1)), durationMs:500,
       }));
       const finished = Date.parse(sensorCalls.at(-1).finishedAt);
@@ -139,7 +139,7 @@ for (const view of ['fleet','journey']) {
     if(view==='journey') {
       assert.equal(frames[0].accessReference,'cold-relay-pi-20261205-'+piJourneyId);
       assert.ok(Number.isInteger(frames[0].accessDurationMs) && frames[0].accessDurationMs>=0);
-      assert.ok(issuedRequest.message.includes(frames[0].accessReference));
+      assert.equal(issuedRequest.message,'[72]');
     } else assert.equal(frames[0].accessDurationMs,undefined);
     assert.deepEqual(frames.filter(f=>f.step==='sensor-reply').map(f=>[f.sensorId,f.durationMs]),
       issuedRequest.tripIds.map(id=>[sensorIdFor(id),500]));
