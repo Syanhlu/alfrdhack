@@ -1,4 +1,3 @@
-import { sellerHeaders } from './seller-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import gateway from '../api/fleet-memos.mjs';
@@ -18,7 +17,7 @@ test('the seller memo gateway reads state and only forwards the fixed publish ac
   async function run(method,body,headers={},query={}) {
     let status;
     const res={setHeader(){},status(n){status=n;return this;},json(){}};
-    await gateway({method,headers:{...sellerHeaders(t),host:'demo.test','x-forwarded-proto':'https','content-type':'application/json',...headers},query,body},res);return status;
+    await gateway({method,headers:{host:'demo.test','x-forwarded-proto':'https','content-type':'application/json',...headers},query,body},res);return status;
   }
   assert.equal(await run('GET'),200);
   assert.equal(await run('POST',{action:'publish'},{origin:'https://other.test'}),403);

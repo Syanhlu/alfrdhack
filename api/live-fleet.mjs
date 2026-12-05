@@ -1,4 +1,3 @@
-import { requireSeller } from '../lib/seller-session.mjs';
 import { piOrigin } from '../lib/pi-origin.mjs';
 import { randomUUID } from 'node:crypto';
 import { fleetRequestMessage, verifyCarrierResponse } from '../carrier/protocol.mjs';
@@ -29,7 +28,6 @@ export function summarizeReadings(rows) {
 }
 
 export default async function liveFleet(req, res) {
-  if (!requireSeller(req,res)) return;
   const gatewayStart = performance.now();
   res.setHeader('Cache-Control', 'no-store, no-transform');
   let recipient;

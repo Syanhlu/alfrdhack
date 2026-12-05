@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {openFleetHistory,verifiedHistory} from '../carrier/history.mjs';
 import historyApi from '../api/fleet-history.mjs';
-import { sellerHeaders } from './seller-fixture.mjs';
 
 test('Pi collects a rolling ten-minute history, marks startup reconstruction and preserves missed buckets', t=>{
   let now=Date.UTC(2026,11,5,12,0,0);
@@ -22,7 +21,7 @@ test('Pi collects a rolling ten-minute history, marks startup reconstruction and
   assert.equal(resumed.reconstructedBefore,null);assert.equal(resumed.trucks[0].readings.length,2);
 });
 
-test('only a seller can read verified fleet history, including the seller’s own paid truck',async t=>{
+test('the public seller console can read signed history for all 50 virtual trucks without a session',async t=>{
   const {privateKey,publicKey}=generateKeyPairSync('ed25519');
   const pin=publicKey.export({type:'spki',format:'der'}).toString('base64');
   const history=openFleetHistory();t.after(history.close);
@@ -39,9 +38,7 @@ test('only a seller can read verified fleet history, including the seller’s ow
     throw Error('No wallet access');
   });
   const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;}};
-  await historyApi({method:'GET',headers:{}},res);
-  assert.equal(res.code,401);assert.equal(res.data.trucks,undefined);
-  const request={method:'GET',headers:sellerHeaders(t)};
+  const request={method:'GET'};
   await historyApi(request,res);
   assert.equal(res.code,200);assert.equal(res.data.trucks.length,50);assert.deepEqual(res.data.restrictedTrips,[]);
   payload.trucks[0].readings[0].temp=99;

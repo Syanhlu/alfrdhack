@@ -9,7 +9,7 @@ Open **Dock payout** for two fixed strawberry arrival replays. Each reserves 1.0
 ## Try the two workspaces
 
 - **Buyer desk.** Open **Strawberry arrivals** and run “Compare trucks 71 and 72. Which one should I call first?” Each journey shows its route, status and suggested action. TRK-071 includes the dispatch report with freight. **Review pass** offers a one-time 0.01 devnet USDC payment for TRK-072’s report or the receipt for an existing pass. The buyer’s browser receives summaries only. All visitors to this demo share one buyer, its two booked journeys and its devnet wallet. [Open buyer desk](https://alfrdhack.vercel.app/)
-- **Seller console.** Sign in with the operator password to open the carrier's moving UK fleet map, sensor collection log, temperature and door history, and wallet receipts. The Raspberry Pi samples every six seconds even when the site is closed. **Inspect request trace** shows individual sensor calls and their timing. The seller’s report assistant can compare the underlying measurements from the last ten minutes. It marks samples reconstructed from the sensor model after a restart. [Open seller console](https://alfrdhack.vercel.app/seller)
+- **Seller console.** The public seller console opens the carrier’s moving UK fleet map, sensor collection log, temperature and door history, and wallet receipts. The Raspberry Pi samples every six seconds even when the site is closed. **Inspect request trace** shows individual sensor calls and their timing. The seller’s report assistant can compare the underlying measurements from the last ten minutes. It marks samples reconstructed from the sensor model after a restart. [Open seller console](https://alfrdhack.vercel.app/seller)
 
 ## What goes on Solana
 
@@ -35,8 +35,8 @@ Use Node 24 for the Vercel app. Run `npm test` for its offline tests. For the co
 | Component | Responsibility |
 | --- | --- |
 | Buyer browser | Displays delivery status, dispatch recommendations, and the reviewed journey pass. |
-| Seller browser | Displays raw sensor activity and wallet receipts after operator sign-in. |
-| Vercel | Verifies the Pi signature, derives buyer summaries, enforces seller access, and manages the shared buyer’s devnet spending. |
+| Seller browser | Displays the virtual fleet’s sensor activity and wallet receipts. |
+| Vercel | Verifies the Pi signature, derives buyer summaries and manages the shared buyer’s devnet spending. |
 | Raspberry Pi | Reads the simulated sensors, signs the response and acknowledges each durable agent log entry by its request ID. |
 
 | Variable | Purpose |
@@ -45,14 +45,12 @@ Use Node 24 for the Vercel app. Run `npm test` for its offline tests. For the co
 | `PI_CARRIER_WALLET` | New active SDP carrier wallet’s public address. Configure the same address on the Pi. |
 | `STRAWBERRY_ORIGIN` | HTTPS origin of the Pi ingress. |
 | `STRAWBERRY_TOKEN` | Random bearer secret of at least 32 characters for Vercel-to-Pi requests. |
-| `SELLER_PASSWORD` | Operator password for the seller console. Changing it invalidates existing seller sessions. |
-| `SELLER_SESSION_KEY` | Independent random secret of at least 32 characters for signing seller sessions. Configure it server-side on Vercel or in the local environment. |
 | `STRAWBERRY_PUBLIC_KEY` | Pi report-signing public key in base64 SPKI DER. The private key stays on the Pi. |
 | `TRIP_SIGNING_KEY` | Archived demo carrier Ed25519 private key in base64 PKCS8 DER. The matching SPKI public key is pinned in `public/carrier-key.js`. Update the pin if you supply your own signer. |
 
-Keep the buyer’s API key on Vercel, and the Pi’s private signing keys on the Pi. When upgrading from a deployment that served public raw readings, generate a fresh `STRAWBERRY_TOKEN`, set it on the Pi and in the new Vercel deployment, and restart the Pi service. Give it only to deployments with seller access enforcement. Older deployments then lose access to the Pi.
+Keep the buyer’s API key on Vercel, and the Pi’s private signing keys on the Pi. The Vercel gateway authenticates each Pi request with `STRAWBERRY_TOKEN`. Both demo workspaces open directly in a browser.
 
-Run `curl -fsS https://alfrdhack.vercel.app/api/buyer` to inspect the buyer’s delivery summaries. In a signed-out browser, `/api/fleet-history` and `/api/live-fleet` return HTTP 401. Sign in at `/seller` to inspect the sensor trace. The Pi writes its durable log to `/var/lib/cold-relay-strawberry/agent.jsonl`.
+Run `curl -fsS https://alfrdhack.vercel.app/api/buyer` to inspect the buyer’s delivery summaries. Open `/seller` to inspect the virtual sensors and request trace. The Pi writes its durable log to `/var/lib/cold-relay-strawberry/agent.jsonl`.
 
 To check a live pass in a terminal, set `PI_CARRIER_WALLET` to its public address and run `node scripts/verify-payment.mjs <live-signature> PI-072`. Use the signature from the pass receipt.
 

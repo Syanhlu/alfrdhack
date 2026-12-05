@@ -23,7 +23,7 @@ function explorer(kind, value, text) {
 function mountMemoPanel(root) {
   root.innerHTML = `
     <header class="memo-head"><div><h2>Wallet messages</h2>
-      <p>The agent sends a request. The Pi records a fingerprint of its private readings on Solana devnet. Open either receipt to inspect its memo.</p></div>
+      <p>The agent sends a request. The Pi records a fingerprint of its sensor readings on Solana devnet. Open either receipt to inspect its memo.</p></div>
       <button class="btn primary" id="memo-publish" type="button" disabled>Send fleet request on devnet</button></header>
     <div class="memo-wallets">
       <div><span>Agent message wallet <small id="memo-agent-activity" hidden></small></span><div id="memo-agent">Loading address…</div></div>
@@ -79,8 +79,8 @@ function mountMemoPanel(root) {
     if (!parts.length || confirmed!==parts.length) return;
     if (leg.kind==='reply' && exchange.privacy==='commitment-v1') {
       leg.preview.textContent=exchange.fingerprintVerified===true
-        ? 'Fingerprint verified. The Pi’s private readings match the receipt.'
-        : 'Public fingerprint recorded. Its match with the Pi’s private readings is unverified.';
+        ? 'Fingerprint verified. The Pi’s sensor readings match the receipt.'
+        : 'Public fingerprint recorded. Its match with the Pi’s sensor readings is unverified.';
       return;
     }
     const memos=parts.map(part=>part.memo);

@@ -24,22 +24,10 @@
       <a href="/">Buyer desk</a><a href="/seller" aria-current="page">Seller console</a>
     </nav>
     <span class="network"><i></i>Solana devnet</span>
-    <button id="seller-signout" type="button" hidden>Sign out</button>
   </div>
 </header>
 <main id="main" class="wrap" tabindex="-1">
-  <section id="seller-gate" aria-labelledby="gate-title">
-    <h1 id="gate-title">Seller sign-in</h1>
-    <p>Open your Raspberry Pi console to see the truck sensors, signed readings and carrier wallet.</p>
-    <form id="seller-signin" method="post" action="/api/seller-session">
-      <label for="seller-password">Seller password</label>
-      <input id="seller-password" name="password" type="password" autocomplete="current-password" required disabled>
-      <button class="btn primary" type="submit" disabled>Open seller console</button>
-    </form>
-    <p id="seller-message" role="status">Checking your session…</p>
-    <a class="seller-back" href="/">Return to buyer desk</a>
-  </section>
-  <section id="live-fleet" aria-labelledby="live-title" hidden>
+  <section id="live-fleet" aria-labelledby="live-title">
     <header class="live-heading">
       <div><h1 id="live-title" tabindex="-1">Carrier sensor console</h1><p>Raspberry Pi · 50 virtual refrigerated trucks across the UK</p></div>
       <span id="live-watch-status">Connecting to fleet…</span>

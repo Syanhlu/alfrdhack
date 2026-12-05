@@ -1,8 +1,6 @@
-import { requireSeller } from '../lib/seller-session.mjs';
 import { piOrigin } from '../lib/pi-origin.mjs';
 
 export default async function fleetMemos(req,res) {
-  if (!requireSeller(req,res)) return;
   res.setHeader('Cache-Control','no-store');
   if (req.method!=='GET' && req.method!=='POST') {
     res.setHeader('Allow','GET, POST');

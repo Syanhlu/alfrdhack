@@ -1,9 +1,7 @@
 import { readVerifiedFleetHistory } from '../lib/verified-fleet-history.mjs';
-import { requireSeller } from '../lib/seller-session.mjs';
 
 export default async function fleetHistory(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!requireSeller(req, res)) return;
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ message: 'Use GET to open the fleet report.' });
