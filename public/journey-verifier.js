@@ -6,8 +6,11 @@ const clock = value => new Date(value).toISOString().slice(11, 16);
 const groupKey = (tripId, batch) => tripId + '/' + batch;
 const title = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 let key;
-export async function fingerprint({ payload, signature }) {
-  const hash = await crypto.subtle.digest('SHA-256', bytes(JSON.stringify({ payload, signature })));
+export function fingerprintInput({ payload, signature }) {
+  return JSON.stringify({ payload, signature });
+}
+export async function fingerprint(envelope) {
+  const hash = await crypto.subtle.digest('SHA-256', bytes(fingerprintInput(envelope)));
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
 }
 async function signatureValid(envelope) {

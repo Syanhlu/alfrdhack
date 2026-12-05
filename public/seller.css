@@ -1,2 +1,18 @@
 [hidden] { display:none !important; }
 .mast-nav [aria-current] { color:var(--lime); }
+#hash-demo { margin-block:16px 32px; padding:clamp(16px,3vw,28px); border:1px solid #b8cbbb; border-radius:8px; background:#f6f8f2; scroll-margin-top:5rem; }
+#hash-demo h2 { margin:0; }
+#hash-demo p { margin:8px 0 14px; max-width:75ch; }
+#hash-demo fieldset { display:flex; flex-wrap:wrap; align-items:end; gap:8px; padding:0; border:0; margin:16px 0; }
+#hash-demo legend { font-weight:650; margin-bottom:5px; }
+#hash-demo input { display:block; width:7rem; padding:6px; font:inherit; }
+#hash-demo dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:8px; }
+#hash-demo dl div { padding:10px; border:1px solid #c4d0be; background:white; }
+#hash-demo dt { font-weight:650; }
+#hash-demo dd { margin:5px 0 0; }
+#hash-demo code, #hash-demo pre { font:.85rem/1.5 ui-monospace,monospace; overflow-wrap:anywhere; white-space:pre-wrap; }
+#hash-demo summary { cursor:pointer; }
+#hash-receipt { display:inline-block; margin-top:12px; }
+#hash-verdict { font-weight:650; }
+#hash-verdict[data-match="true"] { color:#24563a; }
+#hash-verdict[data-match="false"] { color:#9a321f; }

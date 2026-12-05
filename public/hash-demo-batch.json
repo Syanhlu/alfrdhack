@@ -1,0 +1,18 @@
+{
+  "payload": {
+    "v": 1,
+    "tripId": "TRK-071",
+    "batch": 3,
+    "samples": [
+      { "at": "2026-12-05T11:44:00.000Z", "temp": 4.2, "door": "closed" },
+      { "at": "2026-12-05T11:49:00.000Z", "temp": 8.3, "door": "open" },
+      { "at": "2026-12-05T11:54:00.000Z", "temp": 8.1, "door": "closed" },
+      { "at": "2026-12-05T11:59:00.000Z", "temp": 7.8, "door": "closed" }
+    ]
+  },
+  "signature": "rXaidylXauuiy8eHcmwXUe2PFwyuMX+b/9+ZGucpgncVbJn5J/TYfwEnFvX1NXhKBLTv9J04EssX3s7Kv7XaBA==",
+  "receipt": {
+    "signature": "5tqQAuuRJ7SvsYVi3xhXrEu9GTMCxoBR5hEBhBLtgzDpDHF5Ha5apy8RAKthoavyFuGrpBYgAzjquUGx5MiGDvzw",
+    "digest": "5a08a4743810216b7fe8e83c88dce5907c95623feb8f135cbf954efc27f4242a"
+  }
+}
